@@ -12,6 +12,10 @@
     openS: 5, openFirstS: 10                    // عداد المزايدة العلنية
   };
   const LIFE = ['call', 'search', 'opts'];
+  // الكروت: كل طرف يختار 3 قبل اللعبة، وكل كرت مرة وحدة
+  // throw البسها · mine طاح فيها · rush اخلص علينا · cancel العب غيرها · double عليّ وعلى أعدائي · expose اكشف ورقك
+  const CARDS = ['throw', 'mine', 'rush', 'cancel', 'double', 'expose'];
+  const CANCEL_MS = 5000;
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -55,10 +59,11 @@
     return {
       v: 2, phase: 'setup', config, seed: (opts.seed >>> 0) || 1, rngCalls: 0,
       devices: 1, bidMode: 'open', mode: 'teams', cats: [],
-      teams: names.map(n => ({ name: String(n), form: 'group', coins: config.start, life: { call: true, search: true, opts: true }, steals: config.steals, right: 0 })),
+      teams: names.map(n => ({ name: String(n), form: 'group', cards: {}, coins: config.start, life: { call: true, search: true, opts: true }, steals: config.steals, right: 0 })),
       board: [], turn: 0, asked: 0, cur: null,
       bids: [null, null], top: null, passed: [false, false], deadline: null, tie: false,
       answering: null, stealing: false, stake: 0, optsShown: false, revealed: false, extra: 0,
+      mines: [], undo: null, played: null, exposed: null, doubled: false, thrown: false,
       last: null, stats: { boldest: null, biggestSteal: null, biggestWin: null }, final: null
     };
   }
@@ -83,7 +88,13 @@
     return false;
   }
 
+  // أي مضاعفة ما تتعدى رصيد الطرفين
+  const both = s => Math.min(s.teams[0].coins, s.teams[1].coins);
+  const has = (s, t, c) => !!(s.teams[t] && s.teams[t].cards[c]);
+  const mineOn = s => s.cur && s.mines.find(m => m.col === s.cur.col && m.lvl === s.cur.lvl);
+
   function toBoard(s) {
+    s.exposed = null; s.doubled = false; s.thrown = false; s.played = null; s.undo = null;
     s.cur = null; s.bids = [null, null]; s.top = null; s.passed = [false, false]; s.tie = false;
     s.answering = null; s.stealing = false; s.stake = 0; s.optsShown = false; s.revealed = false; s.extra = 0; s.deadline = null; s.picked = null;
     if (!finishIfDone(s)) s.phase = 'board';
@@ -98,7 +109,13 @@
     if (!b || amount > b.amount) s.stats.boldest = { team, amount, cat: s.cur.cat };
   }
 
+  // أي حركة ناجحة غير الكروت تقفل نافذة «العب غيرها»
   function reduce(prev, action) {
+    const r = inner(prev, action);
+    if (r.ok && action && action.type !== 'card' && r.state.undo) { if (r.state === prev) r.state = clone(prev); r.state.undo = null; }
+    return r;
+  }
+  function inner(prev, action) {
     const s = clone(prev), a = action || {}, now = Number.isFinite(a.now) ? a.now : 0;
     const fail = e => ({ state: prev, ok: false, error: e });
     const done = () => ({ state: s, ok: true });
@@ -112,6 +129,12 @@
         if (a.bidMode !== undefined) { if (!['open', 'secret'].includes(a.bidMode)) return fail('علنية أو سرية'); s.bidMode = a.bidMode; }
         if (a.mode !== undefined) { if (!['teams', 'solo'].includes(a.mode)) return fail('فريقين أو واحد ضد واحد'); s.mode = a.mode; s.teams.forEach(t => { t.form = a.mode === 'teams' ? 'group' : (t.form === 'f' ? 'f' : 'm'); }); }
         if (Array.isArray(a.forms)) { if (s.mode !== 'solo') return fail('الولد والبنت في واحد ضد واحد بس'); if (a.forms.some(f => !['m', 'f'].includes(f))) return fail('ولد أو بنت'); a.forms.slice(0, 2).forEach((f, i) => { s.teams[i].form = f; }); }
+        if (Array.isArray(a.cards)) {
+          for (const list of a.cards.slice(0, 2)) {
+            if (!Array.isArray(list) || !(list.length === 0 || list.length === 3) || new Set(list).size !== list.length || list.some(c => !CARDS.includes(c))) return fail('اختاروا 3 كروت مختلفة');
+          }
+          a.cards.slice(0, 2).forEach((list, i) => { s.teams[i].cards = {}; list.forEach(c => { s.teams[i].cards[c] = true; }); });
+        }
         if (Array.isArray(a.names)) a.names.slice(0, 2).forEach((n, i) => { const v = String(n || '').trim().slice(0, 14); if (v) s.teams[i].name = v; });
         return done();
       }
@@ -128,8 +151,19 @@
           const p = pool(a.bank, cat);
           return { cat, cards: [1, 2, 3].map(l => { const opts = shuffle(p.filter(c => c.lvl === l), s); return Object.assign({ used: false }, opts[0]); }) };
         });
+        if (s.bidMode === 'open' && s.teams.some(t => t.cards.expose)) return fail('«اكشف ورقك» للسوم السري بس');
         s.turn = Math.floor(rand(s) * 2);
-        s.phase = 'board';
+        s.mines = [];
+        s.phase = s.teams.some(t => t.cards.mine) ? 'mines' : 'board';
+        return done();
+      }
+      case 'mine': { // كل طرف عنده «طاح فيها» يلغّم بطاقة بالسر قبل أول سؤال
+        if (s.phase !== 'mines' || !team(a.team) || !has(s, a.team, 'mine')) return fail('ما ينفع');
+        const col = s.board[a.col], card = col && col.cards[a.lvl - 1];
+        if (!card || card.used) return fail('البطاقة مو متاحة');
+        s.teams[a.team].cards.mine = false;
+        s.mines.push({ team: a.team, col: a.col, lvl: a.lvl });
+        if (!s.teams.some(t => t.cards.mine)) s.phase = 'board';
         return done();
       }
 
@@ -177,6 +211,7 @@
       case 'secret': {
         if (s.phase !== 'bid' || s.bidMode !== 'secret' || !team(a.team)) return fail('ما ينفع');
         if (s.bids[a.team] !== null) return fail('راهنتوا');
+        if (s.exposed === a.team && s.bids[1 - a.team] === null) return fail('ننتظر الخصم يكشف سومته');
         const amount = Math.round(Number(a.amount) || 0);
         if (amount < floorFor(s, a.team) || amount > capFor(s, a.team)) return fail('المبلغ برا الحدود');
         s.bids[a.team] = amount;
@@ -191,7 +226,8 @@
       }
       case 'toQuestion': {
         if (s.phase !== 'reveal') return fail('ما ينفع');
-        startQuestion(s, s.top.team, s.top.amount, now); return done();
+        if (s.undo && now < s.undo.until && has(s, 1 - s.undo.by, 'cancel')) return fail('ننتظر «العب غيرها»');
+        startQuestion(s, s.top.team, s.doubled ? Math.min(s.top.amount * 2, both(s)) : s.top.amount, now); return done();
       }
 
       /* ---------- السؤال ---------- */
@@ -223,12 +259,14 @@
         let moved, from, to;
         if (!s.stealing) {
           // صح: تاخذون المزايدة من الخصم (ونصها لو استخدمتوا الخيارات). غلط: تعطونها الخصم
+          // «طاح فيها»: الخصم لو أخذ البطاقة الملغومة وغلط، يخسر الضعف (بدون ما يتعدى رصيد الطرفين)
+          const mine = !right && mineOn(s), boom = !!(mine && mine.team !== me);
           if (right) { from = other; to = me; moved = transfer(s, other, me, s.optsShown ? Math.floor(s.stake / 2) : s.stake); s.teams[me].right++; }
-          else { from = me; to = other; moved = transfer(s, me, other, s.stake); }
-          s.last = { team: me, right, steal: false, delta: right ? moved : -moved, from, to, moved, answer: s.cur.a, opts: s.optsShown };
+          else { from = me; to = other; moved = transfer(s, me, other, boom ? Math.min(s.stake * 2, both(s)) : s.stake); }
+          s.last = { team: me, right, steal: false, delta: right ? moved : -moved, from, to, moved, answer: s.cur.a, opts: s.optsShown, mine: boom, thrown: s.thrown, doubled: s.doubled };
           if (right) { const w = s.stats.biggestWin; if (!w || moved > w.amount) s.stats.biggestWin = { team: me, amount: moved }; }
           const broke = s.teams.some(t => t.coins <= 0);
-          s.phase = !right && !broke && s.teams[other].steals > 0 ? 'stealOffer' : 'result';
+          s.phase = !right && !broke && !s.thrown && s.teams[other].steals > 0 ? 'stealOffer' : 'result';
         } else {
           // سرقة صح: تاخذون المزايدة من الفريق اللي غلط. سرقة غلط: تعطونه نصها
           if (right) { from = other; to = me; moved = transfer(s, other, me, s.stake); s.teams[me].right++; }
@@ -258,9 +296,43 @@
         s.asked++; s.turn = 1 - s.turn;
         toBoard(s); return done();
       }
+      /* ---------- الكروت ---------- */
+      case 'card': {
+        if (!team(a.team)) return fail('ما ينفع');
+        const t = a.team, o = 1 - t, c = a.card;
+        if (c === 'cancel') { // «العب غيرها»: يلغي الكرت اللي توّه انلعب ضدك، خلال 5 ثواني
+          if (!s.undo || now >= s.undo.until || s.undo.by !== o) return fail('ما فيه كرت تلغيه');
+          if (!has(s, t, 'cancel')) return fail('ما عندكم «العب غيرها»');
+          const back = clone(s.undo.prev);
+          back.teams[o].cards[s.undo.card] = false; back.teams[t].cards.cancel = false;
+          if (back.deadline) back.deadline += now - s.undo.at;
+          back.played = { by: t, card: 'cancel', target: s.undo.card }; back.undo = null;
+          return { state: back, ok: true };
+        }
+        if (!has(s, t, c) || c === 'mine') return fail('الكرت مو عندكم أو انلعب');
+        const snap = clone(s); snap.undo = null;
+        if (c === 'throw') { // «البسها»: ترمي السؤال على خصمك بنفس المبلغ، وبعدها ما فيه سرقة
+          if (s.phase !== 'question' || s.stealing || s.thrown || s.revealed || s.answering !== t) return fail('«البسها» بعد كشف السؤال، للي يجاوب');
+          s.answering = o; s.thrown = true; s.optsShown = false; s.picked = null; s.extra = 0;
+          s.deadline = now + s.config.time[s.cur.lvl - 1] * 1000;
+        } else if (c === 'rush') { // «اخلص علينا»: الوقت الباقي للخصم ينقص للنص
+          if (s.phase !== 'question' || s.revealed || !s.deadline || s.answering !== o) return fail('«اخلص علينا» وخصمك يجاوب');
+          s.deadline = now + Math.floor(Math.max(0, s.deadline - now) / 2);
+        } else if (c === 'double') { // «عليّ وعلى أعدائي»: بعد ما يرسي السوم وقبل كشف السؤال
+          if (s.phase !== 'reveal' || s.top.team !== t || s.doubled) return fail('بعد ما يرسي السوم عليكم وقبل السؤال');
+          s.doubled = true;
+        } else if (c === 'expose') { // «اكشف ورقك»: الخصم يكشف سومته أول، وبعدين تسومون
+          if (s.phase !== 'bid' || s.bidMode !== 'secret' || s.bids[t] !== null || s.exposed !== null) return fail('في السوم السري وقبل ما تسومون');
+          s.exposed = t;
+        } else return fail('كرت غير معروف');
+        s.teams[t].cards[c] = false;
+        s.played = { by: t, card: c };
+        s.undo = { by: t, card: c, at: now, until: now + CANCEL_MS, prev: snap };
+        return done();
+      }
       case 'reset': {
         const fresh = create({ config: s.config, names: s.teams.map(t => t.name), seed: s.seed + 1 });
-        fresh.devices = s.devices; fresh.bidMode = s.bidMode; fresh.mode = s.mode; fresh.teams.forEach((t, i) => { t.form = s.teams[i].form; });
+        fresh.devices = s.devices; fresh.bidMode = s.bidMode; fresh.mode = s.mode; fresh.teams.forEach((t, i) => { t.form = s.teams[i].form; t.cards = {}; Object.keys(s.teams[i].cards).forEach(c => { t.cards[c] = true; }); });
         return { state: fresh, ok: true };
       }
       default: return fail('حركة غير معروفة');
@@ -270,6 +342,8 @@
   // البيع في المزايدة العلنية: لو ما أحد زايد، الفريق اللي اختار البطاقة ياخذها بأقل مبلغ
   function sell(s, now, done) {
     if (!s.top) { const t = s.turn; s.top = { team: t, amount: floorFor(s, t) }; s.bids[t] = s.top.amount; }
+    // لو اللي رسا عليه عنده «عليّ وعلى أعدائي»، نوقف لحظة عشان يقدر يلعبه قبل السؤال
+    if (has(s, s.top.team, 'double')) { s.phase = 'reveal'; s.deadline = null; return done(); }
     startQuestion(s, s.top.team, s.top.amount, now);
     return done();
   }
@@ -277,11 +351,16 @@
   // اللي ينرسل لأجهزة الفرق: بدون الجواب ولا الخيارات إلا لو انكشفت
   function publicView(s) {
     const v = { phase: s.phase, devices: s.devices, bidMode: s.bidMode, mode: s.mode, turn: s.turn, asked: s.asked, total: s.config.cats * s.config.levels,
-      teams: s.teams.map(t => ({ name: t.name, form: t.form, coins: t.coins, life: t.life, steals: t.steals })),
+      teams: s.teams.map(t => ({ name: t.name, form: t.form, cards: t.cards, coins: t.coins, life: t.life, steals: t.steals })),
       deadline: s.deadline, answering: s.answering, stealing: s.stealing, stake: s.stake, final: s.final,
       // نتيجة الجولة بدون الجواب، لين يخلص السؤال (عشان الفريق اللي يسرق ما يشوفه)
       last: s.last ? Object.assign({}, s.last, (s.phase === 'result' || s.phase === 'over') ? {} : { answer: undefined }) : null,
       board: s.board.map(c => ({ cat: c.cat, used: c.cards.map(x => x.used), res: c.cards.map(x => x.res || null) })) };
+    // الكروت: مين لعب وش، ونافذة الإلغاء. مكان اللغم ما ينرسل أبداً
+    v.played = s.played; v.doubled = s.doubled; v.thrown = s.thrown; v.exposed = s.exposed;
+    v.undo = s.undo ? { by: s.undo.by, card: s.undo.card, until: s.undo.until } : null;
+    if (s.phase === 'mines') v.minesLeft = s.teams.map(t => !!t.cards.mine);
+    if (s.phase === 'bid' && s.exposed !== null) v.shown = s.bids[1 - s.exposed];
     if (s.cur) { v.cur = { cat: s.cur.cat, lvl: s.cur.lvl, min: minBid(s), caps: [capFor(s, 0), capFor(s, 1)] }; }
     if (s.phase === 'bid') { v.top = s.top; v.passed = s.passed; v.bidIn = s.bids.map(b => b !== null); }
     if (s.phase === 'reveal' || s.phase === 'question' || s.phase === 'result' || s.phase === 'stealOffer') { v.top = s.top; v.bids = s.bids; v.tie = s.tie; }
@@ -292,5 +371,5 @@
     return v;
   }
 
-  return { DEFAULTS, LIFE, capFor, create, reduce, publicView, playableCats, pool, normalize, leftMs };
+  return { DEFAULTS, LIFE, CARDS, CANCEL_MS, capFor, create, reduce, publicView, playableCats, pool, normalize, leftMs };
 });

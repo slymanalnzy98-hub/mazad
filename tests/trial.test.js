@@ -288,3 +288,175 @@ test('فريقين ولا واحد ضد واحد: الولد والبنت في �
   s = step(s, { type: 'configure', mode: 'teams' });
   assert.deepEqual(s.teams.map(t => t.form), ['group', 'group']);
 });
+
+/* ---------- الكروت ---------- */
+const withCards = (c0, c1, mode = 'secret', seed = 5) => {
+  let s = T.create({ seed });
+  s = step(s, { type: 'configure', devices: 3, bidMode: mode, cards: [c0, c1] });
+  return step(s, { type: 'start', bank: BANK, cats: CATS, seed });
+};
+const total = s => s.teams[0].coins + s.teams[1].coins;
+// يوصل للسؤال في السوم السري: صاحب الدور يسوم amount، والخصم أقل شي
+function secretTo(s, lvl, amount, now = 0) {
+  s = step(s, { type: 'pick', team: s.turn, col: s.board.findIndex(c => !c.cards[lvl - 1].used), lvl, now });
+  s = step(s, { type: 'secret', team: s.turn, amount, now });
+  return step(s, { type: 'secret', team: 1 - s.turn, amount: T.DEFAULTS.min[lvl - 1], now });
+}
+
+test('الكروت: 3 مختلفة أو بدون، و«اكشف ورقك» للسوم السري بس', () => {
+  const s = T.create();
+  assert.equal(T.reduce(s, { type: 'configure', cards: [['throw', 'rush'], []] }).ok, false);
+  assert.equal(T.reduce(s, { type: 'configure', cards: [['throw', 'throw', 'rush'], []] }).ok, false);
+  assert.equal(T.reduce(s, { type: 'configure', cards: [['throw', 'x', 'rush'], []] }).ok, false);
+  let o = step(s, { type: 'configure', bidMode: 'open', cards: [['expose', 'rush', 'throw'], []] });
+  assert.equal(T.reduce(o, { type: 'start', bank: BANK, cats: CATS }).ok, false);
+});
+
+test('«البسها»: السؤال ينرمى بنفس المبلغ، وما ينرمى مرة ثانية ولا فيه سرقة', () => {
+  let s = withCards(['throw', 'rush', 'cancel'], ['throw', 'rush', 'cancel']);
+  s = secretTo(s, 2, 1000); s = step(s, { type: 'toQuestion', now: 0 });
+  const a = s.answering, o = 1 - a;
+  assert.equal(T.reduce(s, { type: 'card', team: o, card: 'throw', now: 1000 }).ok, false, 'بس اللي يجاوب يرمي');
+  s = step(s, { type: 'card', team: a, card: 'throw', now: 1000 });
+  assert.equal(s.answering, o); assert.equal(s.stake, 1000); assert.equal(s.deadline, 1000 + 25000);
+  assert.equal(T.reduce(s, { type: 'card', team: o, card: 'throw', now: 2000 }).ok, false, 'ما ينرمى مرة ثانية');
+  const before = s.teams.map(t => t.coins);
+  s = step(s, { type: 'judge', right: false, now: 3000 });
+  assert.equal(s.phase, 'result', 'بدون سرقة');
+  assert.equal(s.teams[o].coins, before[o] - 1000); assert.equal(s.teams[a].coins, before[a] + 1000);
+  assert.equal(s.teams[a].cards.throw, false); assert.equal(total(s), 10000);
+});
+
+test('«اخلص علينا»: الوقت الباقي للخصم ينقص للنص، ولا تلعبه على نفسك', () => {
+  let s = withCards(['rush', 'throw', 'cancel'], ['rush', 'throw', 'cancel']);
+  s = secretTo(s, 1, 500); s = step(s, { type: 'toQuestion', now: 0 });
+  const a = s.answering, o = 1 - a;
+  assert.equal(T.reduce(s, { type: 'card', team: a, card: 'rush', now: 0 }).ok, false);
+  s = step(s, { type: 'card', team: o, card: 'rush', now: 4000 });
+  assert.equal(s.deadline, 4000 + 8000, '16 ثانية باقية صارت 8');
+});
+
+test('«العب غيرها»: يلغي الكرت خلال 5 ثواني بس، والكرتين يروحون', () => {
+  // نخلي الفريق 0 هو اللي يجاوب
+  let q = T.create({ seed: 9 });
+  q = step(q, { type: 'configure', devices: 3, bidMode: 'secret', cards: [['throw', 'rush', 'double'], ['cancel', 'rush', 'double']] });
+  q = step(q, { type: 'start', bank: BANK, cats: CATS, seed: 9 });
+  q = step(q, { type: 'pick', team: q.turn, col: 0, lvl: 1 });
+  q = step(q, { type: 'secret', team: 0, amount: 900 }); q = step(q, { type: 'secret', team: 1, amount: 200 });
+  q = step(q, { type: 'toQuestion', now: 0 });
+  assert.equal(q.answering, 0);
+  const thrown = step(q, { type: 'card', team: 0, card: 'throw', now: 2000 });
+  assert.equal(T.reduce(thrown, { type: 'card', team: 1, card: 'cancel', now: 7000 }).ok, false, 'بعد 5 ثواني متأخر');
+  assert.equal(T.reduce(thrown, { type: 'card', team: 0, card: 'cancel', now: 3000 }).ok, false, 'اللي لعب الكرت ما يلغيه');
+  const back = step(thrown, { type: 'card', team: 1, card: 'cancel', now: 4000 });
+  assert.equal(back.answering, 0); assert.equal(back.thrown, false);
+  assert.equal(back.deadline, q.deadline + 2000, 'العداد يرجع مكانه');
+  assert.equal(back.teams[0].cards.throw, false); assert.equal(back.teams[1].cards.cancel, false);
+  assert.equal(back.undo, null);
+  assert.equal(T.reduce(back, { type: 'card', team: 0, card: 'throw', now: 5000 }).ok, false, 'الكرت راح');
+  // حركة ثانية تقفل نافذة الإلغاء
+  const judged = step(thrown, { type: 'judge', right: true, now: 3000 });
+  assert.equal(judged.undo, null);
+});
+
+test('«عليّ وعلى أعدائي»: يضاعف الربح والخسارة، وما يتعدى رصيد الطرفين', () => {
+  let s = withCards(['double', 'rush', 'cancel'], ['double', 'rush', 'cancel']);
+  s = secretTo(s, 3, 3000);
+  const t = s.top.team;
+  assert.equal(T.reduce(s, { type: 'card', team: 1 - t, card: 'double', now: 0 }).ok, false, 'بس اللي رسا عليه');
+  s = step(s, { type: 'card', team: t, card: 'double', now: 0 });
+  assert.equal(T.reduce(s, { type: 'toQuestion', now: 1000 }).ok, false, 'ننتظر نافذة الإلغاء');
+  s = step(s, { type: 'toQuestion', now: 6000 });
+  assert.equal(s.stake, 5000, '3000 × 2 = 6000 بس الحد رصيد الطرفين 5000');
+  s = step(s, { type: 'judge', right: true, now: 7000 });
+  assert.deepEqual(s.teams.map(x => x.coins).sort(), [0, 10000]);
+  assert.equal(s.phase, 'result');
+});
+
+test('«عليّ وعلى أعدائي» في السوم العلني: يوقف قبل السؤال لو عند اللي رسا عليه', () => {
+  let s = withCards(['double', 'rush', 'cancel'], ['throw', 'rush', 'cancel'], 'open');
+  s = step(s, { type: 'pick', team: s.turn, col: 0, lvl: 1, now: 0 });
+  s = step(s, { type: 'raise', team: 0, inc: 400, now: 0 });
+  s = step(s, { type: 'pass', team: 1, now: 0 });
+  assert.equal(s.phase, 'reveal');
+  s = step(s, { type: 'card', team: 0, card: 'double', now: 0 });
+  s = step(s, { type: 'toQuestion', now: 6000 });
+  assert.equal(s.stake, 800);
+  let n = withCards(['throw', 'rush', 'cancel'], ['throw', 'rush', 'cancel'], 'open');
+  n = step(n, { type: 'pick', team: n.turn, col: 0, lvl: 1 }); n = step(n, { type: 'raise', team: 0, inc: 400 }); n = step(n, { type: 'pass', team: 1 });
+  assert.equal(n.phase, 'question', 'بدون الكرت يروح للسؤال على طول');
+});
+
+test('«اكشف ورقك»: الخصم يسوم أول وسومته تنكشف، وبعدين أنت', () => {
+  let s = withCards(['expose', 'rush', 'cancel'], ['throw', 'rush', 'cancel']);
+  s = step(s, { type: 'pick', team: s.turn, col: 0, lvl: 2 });
+  s = step(s, { type: 'card', team: 0, card: 'expose', now: 0 });
+  assert.equal(T.reduce(s, { type: 'secret', team: 0, amount: 800 }).ok, false, 'ننتظر الخصم');
+  s = step(s, { type: 'secret', team: 1, amount: 1300 });
+  assert.equal(T.publicView(s).shown, 1300);
+  s = step(s, { type: 'secret', team: 0, amount: 1400 });
+  assert.equal(s.top.team, 0);
+  assert.equal(T.reduce(withCards(['expose', 'rush', 'cancel'], [], 'secret'), { type: 'card', team: 0, card: 'expose' }).ok, false, 'بس وقت السوم');
+});
+
+test('«طاح فيها»: اللغم مخفي، والخصم لو أخذه وغلط يخسر الضعف', () => {
+  let s = withCards(['mine', 'rush', 'cancel'], ['throw', 'rush', 'cancel']);
+  assert.equal(s.phase, 'mines');
+  assert.equal(T.reduce(s, { type: 'mine', team: 1, col: 0, lvl: 2 }).ok, false, 'بس اللي عنده الكرت');
+  s = step(s, { type: 'mine', team: 0, col: 0, lvl: 2 });
+  assert.equal(s.phase, 'board');
+  const v = JSON.stringify(T.publicView(s));
+  assert.ok(!v.includes('mines') && !v.includes('"col":0,"lvl":2'), 'مكان اللغم ما ينرسل للأجهزة');
+  s = step(s, { type: 'pick', team: s.turn, col: 0, lvl: 2 });
+  s = step(s, { type: 'secret', team: 1, amount: 1000 }); s = step(s, { type: 'secret', team: 0, amount: 400 });
+  s = step(s, { type: 'toQuestion', now: 0 });
+  assert.equal(s.answering, 1);
+  s = step(s, { type: 'judge', right: false, now: 1000 });
+  assert.equal(s.last.mine, true); assert.equal(s.last.moved, 2000);
+  assert.deepEqual(s.teams.map(x => x.coins), [7000, 3000]);
+  assert.equal(total(s), 10000);
+});
+
+test('«طاح فيها» مع «عليّ وعلى أعدائي»: الضعف مرتين بس محدود برصيد الطرفين', () => {
+  let s = withCards(['mine', 'rush', 'cancel'], ['double', 'rush', 'cancel']);
+  s = step(s, { type: 'mine', team: 0, col: 1, lvl: 3 });
+  s = step(s, { type: 'pick', team: s.turn, col: 1, lvl: 3 });
+  s = step(s, { type: 'secret', team: 1, amount: 2000 }); s = step(s, { type: 'secret', team: 0, amount: 600 });
+  s = step(s, { type: 'card', team: 1, card: 'double', now: 0 });
+  s = step(s, { type: 'toQuestion', now: 6000 });
+  assert.equal(s.stake, 4000);
+  s = step(s, { type: 'judge', right: false, now: 7000 });
+  assert.equal(s.last.moved, 5000, '4000 × 2 = 8000 بس الحد 5000');
+  assert.deepEqual(s.teams.map(x => x.coins), [10000, 0]); assert.equal(s.phase, 'result');
+});
+
+test('اللغم ما يضر صاحبه، والكروت ترجع في اللعبة الجديدة', () => {
+  let s = withCards(['mine', 'rush', 'cancel'], ['throw', 'rush', 'cancel']);
+  s = step(s, { type: 'mine', team: 0, col: 2, lvl: 1 });
+  s = step(s, { type: 'pick', team: s.turn, col: 2, lvl: 1 });
+  s = step(s, { type: 'secret', team: 0, amount: 500 }); s = step(s, { type: 'secret', team: 1, amount: 200 });
+  s = step(s, { type: 'toQuestion', now: 0 }); s = step(s, { type: 'judge', right: false, now: 1 });
+  assert.equal(s.last.mine, false); assert.equal(s.last.moved, 500);
+  const r = step(s, { type: 'reset' });
+  assert.equal(r.teams[0].cards.mine, true);
+});
+
+test('مباريات كاملة عشوائية بالكروت: المجموع يبقى 10,000', () => {
+  for (let g = 0; g < 8; g++) {
+    let s = withCards(['throw', 'rush', 'double'], ['cancel', 'mine', 'double'], 'secret', 20 + g), now = 0;
+    for (let i = 0; i < 40 && s.phase !== 'over'; i++) {
+      now += 1000;
+      const tryA = a => { const r = T.reduce(s, Object.assign({ now }, a)); if (r.ok) s = r.state; return r.ok; };
+      if (s.phase === 'mines') { tryA({ type: 'mine', team: 1, col: g % 5, lvl: 1 + (g % 3) }); continue; }
+      if (s.phase === 'board') { const col = s.board.findIndex(c => c.cards.some(k => !k.used)); tryA({ type: 'pick', team: s.turn, col, lvl: 1 + s.board[col].cards.findIndex(k => !k.used) }); continue; }
+      if (s.phase === 'bid') { [0, 1].forEach(t => tryA({ type: 'secret', team: t, amount: Math.min(T.capFor(s, t), (t + 1) * 700) })); continue; }
+      if (s.phase === 'reveal') { tryA({ type: 'card', team: s.top.team, card: 'double' }); now += 6000; tryA({ type: 'toQuestion' }); continue; }
+      if (s.phase === 'question') { tryA({ type: 'card', team: s.answering, card: 'throw' }); tryA({ type: 'card', team: 1 - s.answering, card: 'cancel' }); tryA({ type: 'card', team: 1 - s.answering, card: 'rush' }); tryA({ type: 'judge', right: (i + g) % 3 === 0 }); continue; }
+      if (s.phase === 'stealOffer') { tryA({ type: 'steal', yes: i % 2 === 0 }); continue; }
+      if (s.phase === 'result') tryA({ type: 'next' });
+      assert.equal(total(s), 10000);
+      assert.ok(s.teams.every(t => t.coins >= 0));
+    }
+    assert.equal(total(s), 10000);
+  }
+});
