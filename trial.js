@@ -157,7 +157,7 @@ function setupScreen() {
         </div>
         <div class="ctas"><button class="hb go big" id="go">ابدأ لعبة</button><span class="mute">فريقين أو واحد ضد واحد · 15 سؤال · تقريباً 30 دقيقة</span></div>
       </div>
-      <div class="fan" aria-hidden="true">${demo.map(([c, v, col]) => `<span class="pcard" style="--cc:${col}"><span class="in"><span class="face"><span class="idx tl">${fmt(v)}</span>${AjalIcons.catIcon(c)}<span class="idx br">${fmt(v)}</span></span></span></span>`).join('')}<span class="chiptag">${AjalIcons.ICON.gavel} على كم؟</span></div>
+      <div class="fan" aria-hidden="true">${demo.map(([c, v, col]) => `<span class="pcard" style="--cc:${col}"><span class="in"><span class="face"><span class="idx tl">${fmt(v)}</span>${AjalArt.art(c)}<span class="idx br">${fmt(v)}</span></span></span></span>`).join('')}<span class="chiptag">${AjalIcons.ICON.gavel} على كم؟</span></div>
     </div>
     <div class="sitefoot"><span>أجل كم؟ © 2026</span><span class="badge">نسخة تجريبية</span></div>`;
     $('go').onclick = () => { SFX.tap(); setup.step = 'cats'; save(); setupScreen(); };
@@ -167,9 +167,9 @@ function setupScreen() {
     const on = new Set(setup.cats);
     app.innerHTML = `<div class="top"><div></div><div class="mid">${logo}<span class="pill">اختاروا 5 فئات</span></div><div></div></div>
       <div class="stage">
-        <div class="catgrid" id="cg">${cats.map(c => `<button class="catb ${on.has(c) ? 'on' : on.size >= 5 ? 'full' : ''}" data-c="${esc(c)}" aria-pressed="${on.has(c)}">${esc(c)}</button>`).join('')}</div>
-        <p class="mute" id="cn">${on.size} من 5</p>
-        <div class="host"><button class="hb w" id="rnd">عشوائي</button><button class="hb go" id="nx" ${on.size === 5 ? '' : 'disabled'}>التالي</button></div></div>`;
+        <div class="catgrid" id="cg">${cats.map(c => `<button class="catb ${on.has(c) ? 'on' : on.size >= 5 ? 'full' : ''}" data-c="${esc(c)}" aria-pressed="${on.has(c)}"><span class="win">${AjalArt.art(c)}</span><span class="plate">${esc(c)}</span></button>`).join('')}</div>
+        <div class="tray"><span class="l">فئاتكم</span><div class="slots">${Array.from({ length: 5 }, (_, k) => setup.cats[k] ? `<span class="slot f">${esc(setup.cats[k])}</span>` : '<span class="slot">+</span>').join('')}</div>
+          <span class="mute" id="cn">${on.size} من 5</span><button class="hb w sm" id="rnd">عشوائي</button><button class="hb go" id="nx" ${on.size === 5 ? '' : 'disabled'}>التالي</button></div></div>`;
     $('cg').onclick = e => { const b = e.target.closest('.catb'); if (!b) return; const c = b.dataset.c;
       if (!on.has(c) && on.size >= 5) { $('cn').textContent = 'اخترتوا 5. شيلوا وحدة عشان تختارون غيرها'; return; }
       on.has(c) ? on.delete(c) : on.add(c); setup.cats = [...on]; beep(500, .04); save(); setupScreen(); };
@@ -253,7 +253,7 @@ const CC = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
 const seenDone = new Set();   // البطاقات اللي انقلبت قبل، عشان الجديدة بس تنقلب قدام الناس
 function pcardHTML(c, i, l, can) {
   const card = c.cards[l - 1], key = i + ':' + l;
-  const front = `<span class="face"><span class="idx tl">${fmt(S.config.min[l - 1])}</span><span class="tm">${S.config.time[l - 1]} ث</span>${AjalIcons.catIcon(c.cat)}<span class="lv">${LVL[l - 1]}</span><span class="idx br">${fmt(S.config.min[l - 1])}</span></span>`;
+  const front = `<span class="face"><span class="idx tl">${fmt(S.config.min[l - 1])}</span><span class="tm">${S.config.time[l - 1]} ث</span>${AjalArt.art(c.cat)}<span class="lv">${LVL[l - 1]}</span><span class="idx br">${fmt(S.config.min[l - 1])}</span></span>`;
   if (card.used) {
     const r = card.res, d = r ? r.delta : 0, fresh = !seenDone.has(key);
     seenDone.add(key);
@@ -267,7 +267,7 @@ function board() {
   app.innerHTML = `${topBar(`سؤال ${S.asked + 1} من 15`, S.turn)}<div class="stage boardst">
     <p class="say">${esc(S.teams[S.turn].name)}، ${W(26, F(S.turn))} ${can ? '' : G(S.turn, 'من جهازكم 📱', 'من جهازك 📱', 'من جهازك 📱')}</p>
     <div class="board" id="bd">
-      ${S.board.map((c, i) => `<div class="colh" style="--cc:${CC[i]}">${AjalIcons.catIcon(c.cat, 'ch')}${esc(c.cat)}</div>`).join('')}
+      ${S.board.map((c, i) => `<div class="colh" style="--cc:${CC[i]}"><span class="win">${AjalArt.art(c.cat)}</span><span class="plate">${esc(c.cat)}</span></div>`).join('')}
       ${[1, 2, 3].map(l => S.board.map((c, i) => pcardHTML(c, i, l, can)).join('')).join('')}
     </div></div>`;
   // البطاقة اللي انلعبت للتو تنقلب قدام الكل
@@ -285,12 +285,12 @@ function minesScreen() {
   app.innerHTML = `${topBar(CARD.mine.name, t)}<div class="stage boardst">
     <p class="say">${esc(S.teams[t].name)}، ${G(t, 'لغّموا', 'لغّم', 'لغّمي')} بطاقة بالسر · ${esc(S.teams[o].name)} ${G(o, 'لا يطالعون', 'لا يطالع', 'لا تطالع')} 🙈</p>
     <div class="board" id="bd">
-      ${S.board.map((c, i) => `<div class="colh" style="--cc:${CC[i]}">${AjalIcons.catIcon(c.cat, 'ch')}${esc(c.cat)}</div>`).join('')}
+      ${S.board.map((c, i) => `<div class="colh" style="--cc:${CC[i]}"><span class="win">${AjalArt.art(c.cat)}</span><span class="plate">${esc(c.cat)}</span></div>`).join('')}
       ${[1, 2, 3].map(l => S.board.map((c, i) => pcardHTML(c, i, l, true)).join('')).join('')}
     </div></div>`;
   $('bd').onclick = e => { const b = e.target.closest('.pcard'); if (b && !b.disabled) { SFX.tap(); dispatch({ type: 'mine', team: t, col: +b.dataset.c, lvl: +b.dataset.l }); } };
 }
-const chip = () => `<span class="chip">${esc(S.cur.cat)} <small>· ${LVL[S.cur.lvl - 1]} · أقل شي ${fmt(Math.min(S.config.min[S.cur.lvl - 1], Trial.capFor(S, S.turn)))}</small></span>`;
+const chip = () => `<span class="chip">${AjalArt.art(S.cur.cat)}${esc(S.cur.cat)} <small>· ${LVL[S.cur.lvl - 1]} · أقل شي ${fmt(Math.min(S.config.min[S.cur.lvl - 1], Trial.capFor(S, S.turn)))}</small></span>`;
 
 /* ---------- المزايدة العلنية ---------- */
 function openBid(fresh) {
@@ -367,7 +367,7 @@ function secretBid(fresh) {
     <p class="say">${W(8)}</p>
     ${playedBanner()}${S.exposed !== null ? `<p class="call">${esc(S.teams[1 - S.exposed].name)} ${S.bids[1 - S.exposed] === null ? G(1 - S.exposed, 'يسومون أول، وسومتهم بتنكشف', 'يسوم أول، وسومته بتنكشف', 'تسوم أول، وسومتها بتنكشف') : 'سام: <em>' + fmt(S.bids[1 - S.exposed]) + '</em>'}</p>` : ''}
     <div class="bids" id="sb">${box(0)}${box(1)}</div>${cardBar()}
-    <p class="mute">أول ما يجهز الطرفين، البطاقات تنقلب</p></div>`;
+    ${S.exposed === null ? '<p class="mute">أول ما يجهز الطرفين، البطاقات تنقلب</p>' : ''}</div>`;
   $('sb').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { secretFor = +b.dataset.t; secretAmt = 0; secretBid(false); } };
   bindCards();
 }
@@ -375,8 +375,8 @@ function revealBids(fresh) {
   app.innerHTML = `${topBar(S.bidMode === 'secret' ? 'سوم بالسر' : 'سوم علني')}<div class="stage">${chip()}
     <p class="say">${S.bidMode === 'secret' ? W(9) : W(7)}</p>
     <div class="bids">${[0, 1].map(t => `<div class="bidcol"><div class="bid flipin ${S.top.team === t ? 'lead' : ''}" style="--k:${t ? 'var(--red)' : 'var(--blue)'}"><b>${S.bids[t] === null ? '—' : fmt(S.bids[t])}</b><span>${esc(S.teams[t].name)}</span></div></div>`).join('')}</div>
-    ${playedBanner()}${S.doubled ? `<p class="call">${W(20)} <em>${fmt(Math.min(S.top.amount * 2, S.teams[0].coins, S.teams[1].coins))}</em></p>` : ''}${cardBar()}
-    <p class="call">${S.tie ? 'تعادل! والقرعة اختارت ' : ''}<em>${esc(S.teams[S.top.team].name)}</em> · ${W(24, F(S.top.team))}</p></div>`;
+    ${playedBanner()}${cardBar()}
+    <p class="call">${S.tie ? 'تعادل! والقرعة اختارت ' : ''}<em>${esc(S.teams[S.top.team].name)}</em> · ${W(24, F(S.top.team))}${S.doubled ? ` · ×2 = <em>${fmt(Math.min(S.top.amount * 2, S.teams[0].coins, S.teams[1].coins))}</em>` : ''}</p></div>`;
   bindCards();
   // لو اللي رسا عليه عنده «عليّ وعلى أعدائي» نعطيه وقت يقرر، ولو انلعب كرت ننتظر نافذة الإلغاء
   const go = () => { A = null; if (S.phase !== 'reveal') return; if (dispatch({ type: 'toQuestion' }) !== true) A = setTimeout(go, 500); };
