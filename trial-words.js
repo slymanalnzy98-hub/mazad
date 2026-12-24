@@ -27,6 +27,15 @@
   const g = (form, group, m, f) => form === 'm' ? m : form === 'f' ? f : group;
   // جملة رفع السوم: مقترحة وتنتظر موافقة المستخدم، فهي هنا بس عشان تتغيّر بسهولة
   const raise = n => 'عليّ بـ ' + Number(n).toLocaleString('en');
-  root.Words = { FIXED, FORMS, line, g, raise };
+  // الكروت: اسمها، ورقم جملة الدلّال اللي تنقال لما تنلعب، ووش تسوي باختصار
+  const CARDS = {
+    throw: { name: 'البسها', line: 28, tip: 'ترمي السؤال على خصمك' },
+    mine: { name: 'طاح فيها', line: 19, tip: 'بطاقة ملغومة: الخصم لو غلط فيها يخسر الضعف' },
+    rush: { name: 'اخلص علينا', line: 29, tip: 'وقت خصمك ينقص للنص' },
+    cancel: { name: 'العب غيرها', line: 30, tip: 'يلغي كرت توّه انلعب ضدك (5 ثواني)' },
+    double: { name: 'عليّ وعلى أعدائي', line: 20, tip: 'يضاعف الربح والخسارة' },
+    expose: { name: 'اكشف ورقك', line: 31, tip: 'خصمك يكشف سومته أول (السوم السري)' }
+  };
+  root.Words = { FIXED, FORMS, CARDS, line, g, raise };
   if (typeof module === 'object' && module.exports) module.exports = root.Words;
 })(typeof self !== 'undefined' ? self : this);

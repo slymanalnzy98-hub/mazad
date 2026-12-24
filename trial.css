@@ -284,3 +284,13 @@ button.opt:active{transform:translate(.3cqw,.3cqw);box-shadow:.1cqw .1cqw 0 var(
 .nameb{display:flex;flex-direction:column;gap:.6cqw;align-items:center}
 .sex{display:flex;gap:.5cqw}.sex button{font:inherit;font-weight:800;padding:.4cqw 1.4cqw;border-radius:99px;border:3px solid var(--ink,#15151c);background:#fff;cursor:pointer}
 .sex button.on{background:var(--yellow,#f5b82e)}
+/* الكروت */
+.cardbar{display:flex;gap:1cqw;justify-content:center;flex-wrap:wrap}
+.pcardbtn{display:flex;flex-direction:column;align-items:center;gap:.2cqw;font:inherit;padding:.6cqw 1.4cqw;border-radius:1cqw;border:3px solid var(--ink,#15151c);background:var(--yellow,#f5b82e);box-shadow:0 .35cqw 0 var(--ink,#15151c);cursor:pointer}
+.pcardbtn .ico{width:1.6cqw;height:1.6cqw}.pcardbtn b{font-size:1.3cqw}.pcardbtn small{font-size:.8cqw;opacity:.75}
+.played{font-weight:800;font-size:1.4cqw;margin:0;padding:.4cqw 1.4cqw;border-radius:99px;background:#fff;border:3px solid var(--ink,#15151c)}
+.cardpick{display:grid;grid-template-columns:1fr 1fr;gap:2cqw;width:min(92cqw,1400px)}
+.cpcol{display:flex;flex-direction:column;gap:.8cqw}.cpname{font-size:1.6cqw}
+.cpgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:.8cqw}
+.cpc{display:flex;flex-direction:column;gap:.3cqw;font:inherit;text-align:start;padding:.8cqw;border-radius:1cqw;border:3px solid var(--ink,#15151c);background:#fff;cursor:pointer;min-height:6cqw}
+.cpc b{font-size:1.25cqw}.cpc small{font-size:.85cqw;opacity:.75}.cpc.on{background:var(--yellow,#f5b82e);box-shadow:0 .35cqw 0 var(--ink,#15151c)}

@@ -69,7 +69,9 @@ async function onMsg(m) {
         secret: () => ({ type: 'secret', team: t, amount: b.amount }),
         life: () => ({ type: 'life', team: t, kind: b.kind }),
         steal: () => ({ type: 'steal', team: t, yes: !!b.yes }),
-        choose: () => ({ type: 'choose', team: t, k: b.k })
+        choose: () => ({ type: 'choose', team: t, k: b.k }),
+        card: () => ({ type: 'card', team: t, card: b.card }),
+        mine: () => ({ type: 'mine', team: t, col: b.col, lvl: b.lvl })
       };
       if (b.type === 'choose' && S.phase === 'question' && S.optsShown && t === S.answering && b.k >= 0 && b.k <= 3) return pickOpt(+b.k);
       if (map[b.type]) { const res = dispatch(map[b.type]()); if (res === true && b.type === 'raise') bump(t); }
@@ -91,6 +93,35 @@ function ring(id, secs, total) { return `<span class="ring" id="${id}r" style="-
 function setRing(id, secs, total) { const b = $(id), r = $(id + 'r'); if (!b) return; b.textContent = secs; r.style.setProperty('--p', Math.round(100 * secs / Math.max(1, total)) + '%'); r.classList.toggle('low', secs <= 3 && secs > 0); }
 const secsLeft = () => Math.ceil(Trial.leftMs(S, Date.now()) / 1000);
 
+/* ---------- الكروت ---------- */
+const CARD = Words.CARDS;
+// الكروت اللي يقدر كل طرف يلعبها الحين (حسب المرحلة)، للأطراف اللي يلعب عنها راعي الجلسة
+function playable(t) {
+  const c = S.teams[t].cards || {}, out = [], now = Date.now();
+  if (S.phase === 'bid' && S.bidMode === 'secret' && S.bids[t] === null && S.exposed === null) out.push('expose');
+  if (S.phase === 'reveal' && S.top && S.top.team === t && !S.doubled) out.push('double');
+  if (S.phase === 'question' && !S.revealed && S.deadline) {
+    if (S.answering === t && !S.stealing && !S.thrown) out.push('throw');
+    if (S.answering !== t) out.push('rush');
+  }
+  if (S.undo && S.undo.by === 1 - t && now < S.undo.until) out.push('cancel');
+  return out.filter(k => c[k]);
+}
+function cardBar() {
+  const rows = [0, 1].filter(t => hostPlays(t)).map(t => playable(t).map(k => `<button class="pcardbtn t${t}" data-t="${t}" data-c="${k}" title="${CARD[k].tip}">${AjalIcons.ICON.gavel}<b>${CARD[k].name}</b><small>${esc(S.teams[t].name)}</small></button>`).join('')).join('');
+  return rows ? `<div class="cardbar" id="cb">${rows}</div>` : '';
+}
+function playedBanner() {
+  const p = S.played; if (!p) return '';
+  const k = CARD[p.card], who = esc(S.teams[p.by].name);
+  return `<p class="played t${p.by}"><b>${who}: ${k.name}</b> · ${W(k.line, F(p.by))}${p.card === 'cancel' ? ' (لغى «' + CARD[p.target].name + '»)' : ''}</p>`;
+}
+function bindCards() {
+  const cb = $('cb'); if (cb) cb.onclick = e => { const b = e.target.closest('[data-c]'); if (b) { SFX.tap(); dispatch({ type: 'card', team: +b.dataset.t, card: b.dataset.c }); } };
+  // زر «العب غيرها» يختفي لما تخلص الثواني الخمس
+  if (S.undo) { clearTimeout(cardBar.t); cardBar.t = setTimeout(() => { if (S && S.undo && Date.now() >= S.undo.until) render(); }, Math.max(0, S.undo.until - Date.now()) + 60); }
+}
+
 /* ---------- العرض حسب المرحلة ---------- */
 function render() {
   const key = S.phase + '|' + (S.cur ? S.cur.col + ':' + S.cur.lvl : '') + '|' + S.answering + '|' + S.stealing + '|' + S.asked;
@@ -98,7 +129,7 @@ function render() {
   if (S.phase !== lastPhase) { enter(); tv.classList.remove('still'); tv.classList.toggle('calm', !!lastPhase && lastPhase !== 'setup'); lastPhase = S.phase; } else tv.classList.add('still');
   if (fresh) stop();
   if (S.phase === 'setup') return setupScreen();
-  ({ board, bid: S.bidMode === 'open' ? openBid : secretBid, reveal: revealBids, question, stealOffer, result, over })[S.phase](fresh);
+  ({ mines: minesScreen, board, bid: S.bidMode === 'open' ? openBid : secretBid, reveal: revealBids, question, stealOffer, result, over })[S.phase](fresh);
 }
 
 function enter() { tv.classList.remove('enter'); void tv.offsetWidth; tv.classList.add('enter'); }
@@ -161,7 +192,7 @@ function setupScreen() {
           <button class="choice ${S.bidMode === 'open' ? 'on' : ''}" data-m="open"><b>🔊 سوم علني</b>تسومون قدام بعض</button>
           <button class="choice ${S.bidMode === 'secret' ? 'on' : ''}" data-m="secret"><b>🤫 سوم بالسر</b>كل طرف يكتب سومته بالسر</button></div>
         <p class="err" id="er"></p>
-        <div class="host"><button class="hb w" id="bk">رجوع</button><button class="hb go" id="go">${S.devices === 3 ? 'التالي: دخول الفرق' : 'ابدأ اللعب'}</button></div></div>`;
+        <div class="host"><button class="hb w" id="bk">رجوع</button><button class="hb go" id="go">التالي: الكروت</button></div></div>`;
     const names = () => dispatch0({ type: 'configure', names: [$('n0').value, $('n1').value] });
     $('n0').onchange = $('n1').onchange = names;
     $('md').onclick = e => { const b = e.target.closest('[data-md]'); if (!b) return; const solo = b.dataset.md === 'solo';
@@ -170,7 +201,28 @@ function setupScreen() {
     $('dv').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { names(); dispatch0({ type: 'configure', devices: +b.dataset.d }); setupScreen(); } };
     $('bm').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { names(); dispatch0({ type: 'configure', bidMode: b.dataset.m }); setupScreen(); } };
     $('bk').onclick = () => { setup.step = 'cats'; save(); setupScreen(); };
-    $('go').onclick = () => { names(); if (S.devices === 3) { setup.step = 'join'; save(); setupScreen(); } else startGame(); };
+    $('go').onclick = () => { names(); setup.step = 'cards'; save(); setupScreen(); };
+    return;
+  }
+  if (setup.step === 'cards') {
+    // كل طرف يختار 3 كروت من 6، و«اكشف ورقك» للسوم السري بس
+    const pool = Trial.CARDS.filter(k => S.bidMode === 'secret' || k !== 'expose');
+    const pick = setup.picks || (setup.picks = [[], []]);
+    pick.forEach((l, i) => { pick[i] = l.filter(k => pool.includes(k)); });
+    const ready = pick.every(l => l.length === 3);
+    app.innerHTML = `<div class="top"><div></div><div class="mid">${logo}<span class="pill">الكروت</span></div><div></div></div>
+      <div class="stage">
+        <p class="say">كل ${S.mode === 'solo' ? 'لاعب' : 'فريق'} يختار 3 كروت، وكل كرت مرة وحدة</p>
+        <div class="cardpick">${[0, 1].map(t => `<div class="cpcol t${t}"><b class="cpname">${esc(S.teams[t].name)} <small>${pick[t].length} من 3</small></b>
+          <div class="cpgrid" data-t="${t}">${pool.map(k => `<button class="cpc ${pick[t].includes(k) ? 'on' : ''}" data-c="${k}" aria-pressed="${pick[t].includes(k)}"><b>${CARD[k].name}</b><small>${CARD[k].tip}</small></button>`).join('')}</div></div>`).join('')}</div>
+        <p class="err" id="er"></p>
+        <div class="host"><button class="hb w" id="bk">رجوع</button><button class="hb w" id="rnd">عشوائي</button><button class="hb go" id="go" ${ready ? '' : 'disabled'}>${S.devices === 3 ? 'التالي: دخول الأجهزة' : 'ابدأ اللعب'}</button></div></div>`;
+    app.querySelectorAll('.cpgrid').forEach(el => el.onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const l = pick[+el.dataset.t], k = b.dataset.c;
+      if (l.includes(k)) l.splice(l.indexOf(k), 1); else if (l.length < 3) l.push(k); else { $('er').textContent = 'ثلاثة بس. شيل واحد عشان تختار غيره'; return; }
+      beep(500, .04); save(); setupScreen(); });
+    $('rnd').onclick = () => { setup.picks = [0, 1].map(() => shuffle(pool).slice(0, 3)); save(); setupScreen(); };
+    $('bk').onclick = () => { setup.step = 'mode'; save(); setupScreen(); };
+    $('go').onclick = () => { if (!dispatch0({ type: 'configure', cards: pick })) return; if (S.devices === 3) { setup.step = 'join'; save(); setupScreen(); } else startGame(); };
     return;
   }
   if (setup.step === 'join') {
@@ -184,7 +236,7 @@ function setupScreen() {
         <p class="err" id="er"></p>
         <div class="host"><button class="hb w" id="bk">رجوع</button><button class="hb go" id="go" ${both ? '' : 'disabled'}>ابدأ اللعب</button></div></div>`;
     try { new QRCode($('qr'), { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }); } catch (e) { $('qr').textContent = ROOM; }
-    $('bk').onclick = () => { setup.step = 'mode'; save(); setupScreen(); };
+    $('bk').onclick = () => { setup.step = 'cards'; save(); setupScreen(); };
     $('go').onclick = startGame;
   }
 }
@@ -221,6 +273,22 @@ function board() {
   // البطاقة اللي انلعبت للتو تنقلب قدام الكل
   requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.pcard.flipnow').forEach(b => { b.classList.add('done'); setTimeout(() => SFX.tap(), 400); })));
   $('bd').onclick = e => { const b = e.target.closest('.pcard'); if (b && !b.disabled) { SFX.tap(); dispatch({ type: 'pick', col: +b.dataset.c, lvl: +b.dataset.l }); } };
+}
+/* ---------- «طاح فيها»: تلغيم بطاقة بالسر ---------- */
+function minesScreen() {
+  const t = S.teams.findIndex(x => x.cards.mine), o = 1 - t;
+  if (t < 0) return;
+  if (!hostPlays(t)) {
+    app.innerHTML = `${topBar(CARD.mine.name, t)}<div class="stage"><p class="say">${esc(S.teams[t].name)} ${G(t, 'يلغّمون بطاقة من جهازهم', 'يلغّم بطاقة من جهازه', 'تلغّم بطاقة من جهازها')} بالسر 🤫</p></div>`;
+    return;
+  }
+  app.innerHTML = `${topBar(CARD.mine.name, t)}<div class="stage boardst">
+    <p class="say">${esc(S.teams[t].name)}، ${G(t, 'لغّموا', 'لغّم', 'لغّمي')} بطاقة بالسر · ${esc(S.teams[o].name)} ${G(o, 'لا يطالعون', 'لا يطالع', 'لا تطالع')} 🙈</p>
+    <div class="board" id="bd">
+      ${S.board.map((c, i) => `<div class="colh" style="--cc:${CC[i]}">${AjalIcons.catIcon(c.cat, 'ch')}${esc(c.cat)}</div>`).join('')}
+      ${[1, 2, 3].map(l => S.board.map((c, i) => pcardHTML(c, i, l, true)).join('')).join('')}
+    </div></div>`;
+  $('bd').onclick = e => { const b = e.target.closest('.pcard'); if (b && !b.disabled) { SFX.tap(); dispatch({ type: 'mine', team: t, col: +b.dataset.c, lvl: +b.dataset.l }); } };
 }
 const chip = () => `<span class="chip">${esc(S.cur.cat)} <small>· ${LVL[S.cur.lvl - 1]} · أقل شي ${fmt(Math.min(S.config.min[S.cur.lvl - 1], Trial.capFor(S, S.turn)))}</small></span>`;
 
@@ -297,16 +365,22 @@ function secretBid(fresh) {
   }
   app.innerHTML = `${topBar('سوم بالسر')}<div class="stage">${chip()}
     <p class="say">${W(8)}</p>
-    <div class="bids" id="sb">${box(0)}${box(1)}</div>
+    ${playedBanner()}${S.exposed !== null ? `<p class="call">${esc(S.teams[1 - S.exposed].name)} ${S.bids[1 - S.exposed] === null ? G(1 - S.exposed, 'يسومون أول، وسومتهم بتنكشف', 'يسوم أول، وسومته بتنكشف', 'تسوم أول، وسومتها بتنكشف') : 'سام: <em>' + fmt(S.bids[1 - S.exposed]) + '</em>'}</p>` : ''}
+    <div class="bids" id="sb">${box(0)}${box(1)}</div>${cardBar()}
     <p class="mute">أول ما يجهز الطرفين، البطاقات تنقلب</p></div>`;
   $('sb').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { secretFor = +b.dataset.t; secretAmt = 0; secretBid(false); } };
+  bindCards();
 }
 function revealBids(fresh) {
-  app.innerHTML = `${topBar('سوم بالسر')}<div class="stage">${chip()}
-    <p class="say">${W(9)}</p>
-    <div class="bids">${[0, 1].map(t => `<div class="bidcol"><div class="bid flipin ${S.top.team === t ? 'lead' : ''}" style="--k:${t ? 'var(--red)' : 'var(--blue)'}"><b>${fmt(S.bids[t])}</b><span>${esc(S.teams[t].name)}</span></div></div>`).join('')}</div>
+  app.innerHTML = `${topBar(S.bidMode === 'secret' ? 'سوم بالسر' : 'سوم علني')}<div class="stage">${chip()}
+    <p class="say">${S.bidMode === 'secret' ? W(9) : W(7)}</p>
+    <div class="bids">${[0, 1].map(t => `<div class="bidcol"><div class="bid flipin ${S.top.team === t ? 'lead' : ''}" style="--k:${t ? 'var(--red)' : 'var(--blue)'}"><b>${S.bids[t] === null ? '—' : fmt(S.bids[t])}</b><span>${esc(S.teams[t].name)}</span></div></div>`).join('')}</div>
+    ${playedBanner()}${S.doubled ? `<p class="call">${W(20)} <em>${fmt(Math.min(S.top.amount * 2, S.teams[0].coins, S.teams[1].coins))}</em></p>` : ''}${cardBar()}
     <p class="call">${S.tie ? 'تعادل! والقرعة اختارت ' : ''}<em>${esc(S.teams[S.top.team].name)}</em> · ${W(24, F(S.top.team))}</p></div>`;
-  if (fresh) { SFX.reveal(); A = setTimeout(() => { if (S.phase === 'reveal') dispatch({ type: 'toQuestion' }); }, 2600); }
+  bindCards();
+  // لو اللي رسا عليه عنده «عليّ وعلى أعدائي» نعطيه وقت يقرر، ولو انلعب كرت ننتظر نافذة الإلغاء
+  const go = () => { A = null; if (S.phase !== 'reveal') return; if (dispatch({ type: 'toQuestion' }) !== true) A = setTimeout(go, 500); };
+  if (fresh) { SFX.reveal(); A = setTimeout(go, S.teams[S.top.team].cards.double ? 6000 : 2600); }
 }
 
 /* ---------- السؤال ---------- */
@@ -324,12 +398,14 @@ function question(fresh) {
   const hostRow = opts ? '' : `<div class="host"><button class="hb peek" id="pk" aria-label="اضغط مطولاً عشان تشوف الجواب">👁️ الجواب لراعي الجلسة <span class="peekans" id="pa" hidden>${esc(S.cur.a)}</span></button>
       <button class="hb ok" id="ok">✔ صح</button><button class="hb no" id="no">✘ غلط</button></div>`;
   app.innerHTML = `${topBar(S.stealing ? `${esc(tm.name)} ${G(t, 'يسرقون', 'يسرق', 'تسرق')}` : `${esc(tm.name)} ${G(t, 'يجاوبون', 'يجاوب', 'تجاوب')}`, t)}<div class="stage ${opts ? 'withopts' : ''}">
-    ${S.stealing ? '<p class="stealbar">سرقة! 🏃‍♂️</p>' : chip()}
+    ${S.stealing ? '<p class="stealbar">سرقة! 🏃‍♂️</p>' : chip()}${playedBanner()}
     <p class="q">${esc(S.cur.q)}</p>
     ${answerArea}
     ${helps}
+    ${cardBar()}
     ${hostRow}
     <div class="timer">${S.revealed ? '' : ring('qt', secsLeft(), total)}<span class="stake">صح: ${G(t, 'تاخذون', 'تاخذ', 'تاخذين')} <b>${fmt(win)}</b> من ${other}${opts && !S.stealing ? ' (نص السومة)' : ''} · غلط: ${G(t, 'تعطونهم', 'تعطيه', 'تعطينه')} <s>${fmt(lose)}</s></span></div></div>`;
+  bindCards();
   if ($('hp')) $('hp').onclick = e => { const b = e.target.closest('.help'); if (b && !b.disabled) { SFX.tap(); dispatch({ type: 'life', kind: b.dataset.k }); } };
   if (opts) $('ops').onclick = e => { const b = e.target.closest('.opt'); if (b && !b.disabled) pickOpt(+b.dataset.k); };
   if (!opts) {
@@ -418,7 +494,7 @@ function over(fresh) {
       <div class="stat">أكبر ربح<b>${st.biggestWin ? fmt(st.biggestWin.amount) : '—'}</b>${st.biggestWin ? n(st.biggestWin.team) : ''}</div>
     </div>
     <div class="host"><button class="hb go" id="again">${W(23)}</button></div></div>`;
-  $('again').onclick = () => { setup = { step: 'cats', cats: setup.cats }; dispatch({ type: 'reset' }); render(); };
+  $('again').onclick = () => { setup = { step: 'cats', cats: setup.cats, picks: setup.picks }; dispatch({ type: 'reset' }); render(); };
   if (fresh) { tune([523, 523, 659, 784, 659, 784, 1046], .12); for (let i = 0; i < 40; i++) { const c = document.createElement('i'); c.className = 'coin'; c.style.left = Math.random() * 96 + '%'; c.style.animationDuration = (1.4 + Math.random() * 1.6) + 's'; c.style.animationDelay = Math.random() * 1.2 + 's'; tv.appendChild(c); setTimeout(() => c.remove(), 4500); } }
 }
 
