@@ -28,8 +28,40 @@ function code() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = new Uint32Arr
 function dispatch(action) {
   const r = Trial.reduce(S, Object.assign({ now: Date.now() }, action));
   if (!r.ok) return r.error || false;
-  S = r.state; save(); send(); render();
+  const before = S;
+  S = r.state; save(); send(); render(); announce(before, S);
   return true;
+}
+/* ---------- صوت الدلّال (trial-voice.js): كل حدث له رقم جملة من docs/VOICES.md ---------- */
+const VO = (n, t) => Voice.say(n, t === undefined || t === null ? null : F(t));
+Voice.setEnabled(() => sound);
+function announce(a, b) {
+  if (!a || !b) return;
+  if (b.played && JSON.stringify(b.played) !== JSON.stringify(a.played)) VO(CARD[b.played.card].line, b.played.by);
+  if (a.phase === b.phase) {
+    if (b.phase === 'bid' && b.top && (!a.top || a.top.amount !== b.top.amount) && b.top.amount >= 1000) VO(4);
+    [0, 1].forEach(t => { if (b.passed && b.passed[t] && !(a.passed && a.passed[t])) VO(25, t); });
+    if (b.phase === 'question' && b.revealed && !a.revealed && !b.optsShown) VO(11);
+    return;
+  }
+  if (a.phase === 'setup') VO(2);
+  switch (b.phase) {
+    case 'board': VO(26, b.turn); break;
+    case 'bid': VO(b.bidMode === 'open' ? 3 : 8); break;
+    case 'reveal': if (b.bidMode === 'secret') VO(9); else VO(7); VO(24, b.top.team); break;
+    case 'question':
+      if (b.stealing) break;
+      if (a.phase === 'bid') { VO(7); VO(24, b.answering); } else VO(27, b.answering);
+      break;
+    case 'stealOffer': VO(b.last && b.last.mine ? 19 : 14); VO(16); break;
+    case 'result': { const L_ = b.last; if (!L_) break; if (L_.mine) VO(19); VO(L_.steal ? (L_.right ? 17 : 18) : (L_.right ? 12 : 14)); break; }
+    case 'over': {
+      const broke = b.teams.findIndex(t => t.coins <= 0);
+      if (broke >= 0) VO(32, broke);
+      if (b.final === null) VO(22); else { VO(21); VO(33, b.final); }
+      VO(23); break;
+    }
+  }
 }
 const seatOf = t => Object.entries(P).find(([, p]) => p.team === t);
 const hostPlays = t => S.devices === 1 || !seatOf(t);   // الهوست يلعب عن الفريق بس لو ما عنده جهاز
@@ -312,7 +344,7 @@ function openBid(fresh) {
     if (S.phase !== 'bid') return;
     const s = secsLeft(); setRing('cd', s, S.top ? S.config.openS : S.config.openFirstS);
     const c = !S.top ? W(3) : s === 2 ? W(5) : s === 1 ? `<em>${W(6)}</em>` : esc(Words.raise(S.top.amount));
-    if (c !== lastCall && $('call')) { lastCall = c; $('call').innerHTML = c; if (s <= 3 && S.top) beep(330, .12); }
+    if (c !== lastCall && $('call')) { lastCall = c; $('call').innerHTML = c; if (s <= 3 && S.top) beep(330, .12); if (S.top && s === 2) VO(5); if (S.top && s === 1) VO(6); }
     if (Trial.leftMs(S, Date.now()) <= 0) { sold(); }
   }, 200);
 }
@@ -423,6 +455,8 @@ function question(fresh) {
       if (S.phase !== 'question' || S.revealed) return;
       const s = secsLeft(); setRing('qt', s, total);
       if (s <= 5 && s > 0) SFX.tick();
+      if (s === 5 && !question.warned) { question.warned = true; VO(10); }
+      if (s > 5) question.warned = false;
       if (Trial.leftMs(S, Date.now()) <= 0) { clearInterval(T); T = null; if (opts) dispatch({ type: 'judge', right: false }); else dispatch({ type: 'reveal' }); }
     }, 250);
   }
