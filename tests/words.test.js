@@ -1,8 +1,7 @@
 // كل جملة في ملف الأصوات موجودة بصيغها الثلاث
 const test = require('node:test');
 const assert = require('node:assert/strict');
-require('../trial-words.js');
-const W = globalThis.Words;
+const W = require('../trial-words.js');
 test('53 تسجيل: 23 ثابتة و10 × 3 صيغ', () => {
   assert.equal(Object.keys(W.FIXED).length, 23);
   assert.equal(Object.keys(W.FORMS).length, 10);

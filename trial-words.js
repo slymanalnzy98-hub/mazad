@@ -28,4 +28,5 @@
   // جملة رفع السوم: مقترحة وتنتظر موافقة المستخدم، فهي هنا بس عشان تتغيّر بسهولة
   const raise = n => 'عليّ بـ ' + Number(n).toLocaleString('en');
   root.Words = { FIXED, FORMS, line, g, raise };
+  if (typeof module === 'object' && module.exports) module.exports = root.Words;
 })(typeof self !== 'undefined' ? self : this);
