@@ -71,6 +71,7 @@ button.opt:disabled{opacity:.5}
 <script src="auth.js?v=8"></script>
 <script src="common.js?v=8"></script>
 <script src="trial-icons.js?v=3"></script>
+<script src="trial-words.js?v=1"></script>
 <script>
 // جهاز الفريق: يختار البطاقة، ويزايد، ويستخدم المساعدات، ويقرر السرقة. كل طلب موقّع.
 const app = document.getElementById('app'), barEl = document.getElementById('bar');
@@ -89,9 +90,9 @@ async function join() { const m = { t: 'join', room: ME.room, id: ID.id, name: '
 
 function joinScreen(err) {
   let team = ME.team;
-  app.innerHTML = `<div class="brand">${AjalIcons.WORD}</div><p class="say">جهاز الفريق: صوّروا الكود اللي على الشاشة</p>
+  app.innerHTML = `<div class="brand">${AjalIcons.WORD}</div><p class="say">صوّر الكود اللي على الشاشة</p>
     <input id="code" maxlength="5" placeholder="الرمز" value="${esc(new URLSearchParams(location.search).get('room') || ME.room)}" aria-label="رمز الغرفة">
-    <div class="pick" id="pk"><button class="btn t0" data-t="0">الفريق الأول</button><button class="btn t1" data-t="1">الفريق الثاني</button></div>
+    <div class="pick" id="pk"><button class="btn t0" data-t="0">الطرف الأول</button><button class="btn t1" data-t="1">الطرف الثاني</button></div>
     <p class="err" id="er">${esc(err || '')}</p><button class="btn g" id="go">دخول</button>`;
   const mark = () => document.querySelectorAll('#pk .btn').forEach(b => b.classList.toggle('sel', +b.dataset.t === team));
   mark();
@@ -99,7 +100,7 @@ function joinScreen(err) {
   $('go').onclick = async () => {
     const room = $('code').value.trim().toUpperCase();
     if (!/^[A-Z0-9]{5}$/.test(room)) return $('er').textContent = 'اكتب الرمز اللي على الشاشة (5 خانات)';
-    if (team === null) return $('er').textContent = 'اختاروا فريقكم';
+    if (team === null) return $('er').textContent = 'اختر طرفك';
     ME = { room, team }; $('er').textContent = 'جاري الاتصال…';
     if (!await connect()) $('er').textContent = 'ما قدرنا نتصل. تأكد من النت';
   };
@@ -132,16 +133,17 @@ function timer(id) {
   const upd = () => { const el = $(id); if (!el) return clearInterval(tick); el.textContent = S.deadline ? Math.max(0, Math.ceil((S.deadline - Date.now()) / 1000)) : ''; };
   upd(); tick = setInterval(upd, 250);
 }
+const F = i => (S.teams[i] && S.teams[i].form) || 'group', W = Words.line, G = (i, a, b, c) => Words.g(F(i), a, b, c);
 const chip = () => S.cur ? `<span class="chip">${esc(S.cur.cat)} <small>· ${LVL[S.cur.lvl - 1]} · أقل شي ${fmt(Math.min(S.cur.min, S.cur.caps[ME.team]))}</small></span>` : '';
 
 function render() {
   clearInterval(tick);
   const me = ME.team, o = 1 - me, T = S.teams;
   switch (S.phase) {
-    case 'setup': return wait('✓ جاهزين. انتظروا الهوست يبدأ');
+    case 'setup': return wait('✓ جاهز. ننتظر راعي الجلسة يبدأ');
     case 'board': {
-      if (S.turn !== me) return wait(`${esc(T[o].name)} يختارون البطاقة…`);
-      app.innerHTML = `<p class="say">دوركم! اختاروا فئة وصعوبة</p>
+      if (S.turn !== me) return wait(`${esc(T[o].name)} ${G(o, 'يختارون', 'يختار', 'تختار')} البطاقة…`);
+      app.innerHTML = `<p class="say">${W(26, F(me))}</p>
         <div class="board" id="bd">${S.board.map(c => `<div class="colh">${esc(c.cat)}</div>`).join('')}
         ${[0, 1, 2].map(l => S.board.map((c, i) => `<button class="tile l${l + 1}" data-c="${i}" data-l="${l + 1}" ${c.used[l] ? 'disabled' : ''}>${LVL[l]}</button>`).join('')).join('')}</div>`;
       $('bd').onclick = e => { const b = e.target.closest('.tile'); if (b && !b.disabled) { beep(600, .05); act({ type: 'pick', col: +b.dataset.c, lvl: +b.dataset.l }); wait('…'); } };
@@ -150,36 +152,36 @@ function render() {
     case 'bid': {
       if (S.bidMode === 'open') {
         const top = S.top, lead = top && top.team === me, cur = top ? top.amount : 0, out = S.passed[me], min = Math.min(S.cur.min, S.cur.caps[me]);
-        if (out) return wait('اكتفيتوا. طالعوا الشاشة');
+        if (out) return wait(W(25, F(me)) + ' · ' + G(me, 'طالعوا الشاشة', 'طالع الشاشة', 'طالعي الشاشة'));
         app.innerHTML = `${chip()}
-          <p class="say">${lead ? `أنتم الأعلى بـ ${fmt(cur)} 💪` : top ? `${esc(T[o].name)} على ${fmt(cur)}` : 'على كم؟'}</p>
+          <p class="say">${lead ? `${G(me, 'أنتم الأعلى', 'أنت الأعلى', 'أنتِ الأعلى')} بـ ${fmt(cur)} 💪` : top ? `${esc(T[o].name)}: ${esc(Words.raise(cur))}` : W(3)}</p>
           <p class="timer" id="tm"></p>
           <div class="grid3 raise" id="rs">${INCS.map(i => { const v = Math.max(cur + i, min); return `<button class="btn y" data-i="${i}" ${lead || v > S.cur.caps[me] ? 'disabled' : ''}>+${i}<small>= ${fmt(v)}</small></button>`; }).join('')}</div>
-          <button class="btn" id="ps">أكتفي</button>`;
+          <button class="btn" id="ps">انسحاب</button>`;
         $('rs').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { beep(620, .05); act({ type: 'raise', inc: +b.dataset.i }); } };
         $('ps').onclick = () => act({ type: 'pass' });
         timer('tm'); return;
       }
-      if (S.bidIn[me]) return wait('✓ ثبّتوا رقمكم. ننتظر الفريق الثاني');
+      if (S.bidIn[me]) return wait('✓ ' + G(me, 'ثبّتوا سومتكم', 'ثبّت سومتك', 'ثبّتي سومتك') + '. ننتظر ' + esc(T[o].name));
       const max = S.cur.caps[me], min = Math.min(S.cur.min, max);
       amt = Math.max(min, Math.min(max, amt || min));
-      app.innerHTML = `${chip()}<p class="say">اكتبوا رقمكم بالسر 🤫</p><p class="big" id="am">${fmt(amt)}</p>
+      app.innerHTML = `${chip()}<p class="say">${W(8)}</p><p class="big" id="am">${fmt(amt)}</p>
         <div class="grid2" id="st">${[-500, -100, 100, 500].map(d => `<button class="btn ${d > 0 ? 'y' : ''}" data-d="${d}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`).join('')}</div>
-        <button class="btn" id="all">الحد الأعلى</button><button class="btn g" id="ok">ثبّتوا الرقم</button>`;
+        <button class="btn" id="all">الحد الأعلى</button><button class="btn g" id="ok">${G(me, 'ثبّتوا السومة', 'ثبّت السومة', 'ثبّتي السومة')}</button>`;
       $('st').onclick = e => { const b = e.target.closest('button'); if (!b) return; amt = Math.max(min, Math.min(max, amt + +b.dataset.d)); $('am').textContent = fmt(amt); };
       $('all').onclick = () => { amt = max; $('am').textContent = fmt(amt); };
-      $('ok').onclick = () => { act({ type: 'secret', amount: amt }); amt = 0; wait('✓ ثبّتوا رقمكم. ننتظر الفريق الثاني'); };
+      $('ok').onclick = () => { act({ type: 'secret', amount: amt }); amt = 0; wait('✓ ' + G(me, 'ثبّتوا سومتكم', 'ثبّت سومتك', 'ثبّتي سومتك') + '. ننتظر ' + esc(T[o].name)); };
       return;
     }
-    case 'reveal': return wait(S.top.team === me ? `رهانكم الأعلى (${fmt(S.top.amount)})! استعدوا للسؤال` : `${esc(T[o].name)} راهنوا أعلى بـ ${fmt(S.top.amount)}`);
+    case 'reveal': return wait(S.top.team === me ? `${W(24, F(me))} (${fmt(S.top.amount)})` : `${esc(T[o].name)} ${G(o, 'سوموا', 'سام', 'سامت')} أعلى بـ ${fmt(S.top.amount)}`);
     case 'question': {
-      if (S.answering !== me) return wait(S.stealing ? 'الفريق الثاني يحاول يسرق… 😬' : `${esc(T[o].name)} يجاوبون… ادعوا يغلطون 😈`);
+      if (S.answering !== me) return wait(S.stealing ? `${esc(T[o].name)} ${G(o, 'يحاولون يسرقون', 'يحاول يسرق', 'تحاول تسرق')}… 😬` : `${esc(T[o].name)} ${G(o, 'يجاوبون… ادعوا يغلطون', 'يجاوب… ادع يغلط', 'تجاوب… ادع تغلط')} 😈`);
       const t = T[me];
       const win = S.stealing ? S.stake : S.optsShown ? Math.floor(S.stake / 2) : S.stake, lose = S.stealing ? Math.floor(S.stake / 2) : S.stake;
       app.innerHTML = `${S.stealing ? '<p class="say">سرقة! بدون مساعدات</p>' : chip()}
-        <p class="mute">صح: تاخذون ${fmt(win)} · غلط: تعطونهم ${fmt(lose)}</p>
+        <p class="mute">صح: ${G(me, 'تاخذون', 'تاخذ', 'تاخذين')} ${fmt(win)} · غلط: ${G(me, 'تعطون', 'تعطي', 'تعطين')} ${fmt(lose)}</p>
         <p class="q">${esc(S.q || '')}</p>
-        ${S.optsShown && S.opts ? `<div class="opts" id="ops">${S.opts.map((x, k) => `<button class="opt" data-k="${k}">${L[k]}) ${esc(x)}</button>`).join('')}</div><p class="mute">اختاروا جوابكم</p>` : `<p class="say">${S.timeUp ? 'خلص الوقت! الهوست يحكم…' : 'قولوا جوابكم بصوت عالي 🗣️'}</p>`}
+        ${S.optsShown && S.opts ? `<div class="opts" id="ops">${S.opts.map((x, k) => `<button class="opt" data-k="${k}">${L[k]}) ${esc(x)}</button>`).join('')}</div><p class="mute">${W(27, F(me))}</p>` : `<p class="say">${S.timeUp ? W(11) + ' راعي الجلسة يحكم…' : W(27, F(me)) + ' ' + G(me, 'قولوه بصوت عالي', 'قله بصوت عالي', 'قوليه بصوت عالي') + ' 🗣️'}</p>`}
         ${S.timeUp ? '' : `<p class="timer" id="tm"></p>`}
         ${S.stealing || S.timeUp || S.optsShown ? '' : `<div class="grid3" id="hp">${['call', 'search', 'opts'].map(k => `<button class="btn" data-k="${k}" ${t.life[k] ? '' : 'disabled'} style="font-size:1.05rem">${ICON[k]}<br>${LIFE_NAME[k]}</button>`).join('')}</div>`}`;
       if ($('hp')) $('hp').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { beep(600, .05); act({ type: 'life', kind: b.dataset.k }); } };
@@ -188,9 +190,9 @@ function render() {
       return;
     }
     case 'stealOffer': {
-      if (S.answering === me) return wait('غلطتوا… الفريق الثاني يقرر يسرق ولا لا');
-      app.innerHTML = `<p class="say">${esc(T[o].name)} غلطوا! تسرقون؟</p>
-        <p class="mute">صح: تاخذون ${fmt(S.stake)} منهم · غلط: تعطونهم ${fmt(Math.floor(S.stake / 2))} · باقي لكم ${T[me].steals}</p>
+      if (S.answering === me) return wait(W(14) + ' ' + esc(T[o].name) + ' ' + G(o, 'يقررون', 'يقرر', 'تقرر') + ' يسرق ولا لا');
+      app.innerHTML = `<p class="say">${W(16)} ${esc(T[o].name)} ${G(o, 'غلطوا', 'غلط', 'غلطت')}! ${G(me, 'تسرقون؟', 'تسرق؟', 'تسرقين؟')}</p>
+        <p class="mute">صح: ${G(me, 'تاخذون', 'تاخذ', 'تاخذين')} ${fmt(S.stake)} · غلط: ${G(me, 'تعطون', 'تعطي', 'تعطين')} ${fmt(Math.floor(S.stake / 2))} · باقي ${T[me].steals} سرقات</p>
         <button class="btn r" id="y" style="font-size:2.2rem">نسرق!</button><button class="btn" id="n">لا</button>`;
       $('y').onclick = () => { act({ type: 'steal', yes: true }); wait('…'); };
       $('n').onclick = () => { act({ type: 'steal', yes: false }); wait('…'); };
@@ -198,7 +200,7 @@ function render() {
     }
     case 'result': { const L_ = S.last, us = L_.team === me;
       return wait(`<span class="big" style="color:${L_.delta > 0 ? 'var(--green)' : L_.delta < 0 ? 'var(--red)' : 'var(--mute)'}">${us ? (L_.delta >= 0 ? '+' : '−') + fmt(Math.abs(L_.delta)) : L_.right ? '😤' : '😏'}</span><br>الجواب: ${esc(L_.answer || '')}`); }
-    case 'over': return wait(`<span class="big">${S.final === null ? 'تعادل 🤝' : S.final === me ? 'فزتوا! 🏆' : 'خسرتوا'}</span>`);
+    case 'over': return wait(`<span class="big">${S.final === null ? W(22) : S.final === me ? W(33, F(me)) + ' 🏆' : G(me, 'خسرتوا', 'خسرت', 'خسرتي')}</span>`);
   }
 }
 

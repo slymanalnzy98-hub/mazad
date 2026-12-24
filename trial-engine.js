@@ -54,8 +54,8 @@
     const names = opts.names || ['الصقور', 'النمور'];
     return {
       v: 2, phase: 'setup', config, seed: (opts.seed >>> 0) || 1, rngCalls: 0,
-      devices: 1, bidMode: 'open', cats: [],
-      teams: names.map(n => ({ name: String(n), coins: config.start, life: { call: true, search: true, opts: true }, steals: config.steals, right: 0 })),
+      devices: 1, bidMode: 'open', mode: 'teams', cats: [],
+      teams: names.map(n => ({ name: String(n), form: 'group', coins: config.start, life: { call: true, search: true, opts: true }, steals: config.steals, right: 0 })),
       board: [], turn: 0, asked: 0, cur: null,
       bids: [null, null], top: null, passed: [false, false], deadline: null, tie: false,
       answering: null, stealing: false, stake: 0, optsShown: false, revealed: false, extra: 0,
@@ -110,6 +110,8 @@
         if (s.phase !== 'setup') return fail('الإعداد قبل البداية بس');
         if (a.devices !== undefined) { if (![1, 3].includes(a.devices)) return fail('جهاز واحد أو 3 أجهزة'); s.devices = a.devices; }
         if (a.bidMode !== undefined) { if (!['open', 'secret'].includes(a.bidMode)) return fail('علنية أو سرية'); s.bidMode = a.bidMode; }
+        if (a.mode !== undefined) { if (!['teams', 'solo'].includes(a.mode)) return fail('فريقين أو واحد ضد واحد'); s.mode = a.mode; s.teams.forEach(t => { t.form = a.mode === 'teams' ? 'group' : (t.form === 'f' ? 'f' : 'm'); }); }
+        if (Array.isArray(a.forms)) { if (s.mode !== 'solo') return fail('الولد والبنت في واحد ضد واحد بس'); if (a.forms.some(f => !['m', 'f'].includes(f))) return fail('ولد أو بنت'); a.forms.slice(0, 2).forEach((f, i) => { s.teams[i].form = f; }); }
         if (Array.isArray(a.names)) a.names.slice(0, 2).forEach((n, i) => { const v = String(n || '').trim().slice(0, 14); if (v) s.teams[i].name = v; });
         return done();
       }
@@ -258,7 +260,7 @@
       }
       case 'reset': {
         const fresh = create({ config: s.config, names: s.teams.map(t => t.name), seed: s.seed + 1 });
-        fresh.devices = s.devices; fresh.bidMode = s.bidMode;
+        fresh.devices = s.devices; fresh.bidMode = s.bidMode; fresh.mode = s.mode; fresh.teams.forEach((t, i) => { t.form = s.teams[i].form; });
         return { state: fresh, ok: true };
       }
       default: return fail('حركة غير معروفة');
@@ -274,8 +276,8 @@
 
   // اللي ينرسل لأجهزة الفرق: بدون الجواب ولا الخيارات إلا لو انكشفت
   function publicView(s) {
-    const v = { phase: s.phase, devices: s.devices, bidMode: s.bidMode, turn: s.turn, asked: s.asked, total: s.config.cats * s.config.levels,
-      teams: s.teams.map(t => ({ name: t.name, coins: t.coins, life: t.life, steals: t.steals })),
+    const v = { phase: s.phase, devices: s.devices, bidMode: s.bidMode, mode: s.mode, turn: s.turn, asked: s.asked, total: s.config.cats * s.config.levels,
+      teams: s.teams.map(t => ({ name: t.name, form: t.form, coins: t.coins, life: t.life, steals: t.steals })),
       deadline: s.deadline, answering: s.answering, stealing: s.stealing, stake: s.stake, final: s.final,
       // نتيجة الجولة بدون الجواب، لين يخلص السؤال (عشان الفريق اللي يسرق ما يشوفه)
       last: s.last ? Object.assign({}, s.last, (s.phase === 'result' || s.phase === 'over') ? {} : { answer: undefined }) : null,

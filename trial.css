@@ -281,3 +281,6 @@ button.opt:active{transform:translate(.3cqw,.3cqw);box-shadow:.1cqw .1cqw 0 var(
 .logo .wordmark{height:5.2cqw;width:auto;display:block;transform:rotate(3deg)}
 .logo{transform:none}
 .mark{width:5.4cqw;height:auto}
+.nameb{display:flex;flex-direction:column;gap:.6cqw;align-items:center}
+.sex{display:flex;gap:.5cqw}.sex button{font:inherit;font-weight:800;padding:.4cqw 1.4cqw;border-radius:99px;border:3px solid var(--ink,#15151c);background:#fff;cursor:pointer}
+.sex button.on{background:var(--yellow,#f5b82e)}

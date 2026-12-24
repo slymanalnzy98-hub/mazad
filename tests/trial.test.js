@@ -275,3 +275,16 @@ test('جهاز الفريق يختار من الخيارات، والفريق ا
   const r = step(s, { type: 'choose', team: t, k: s.cur.ai });
   assert.equal(r.phase, 'result'); assert.equal(r.teams[t].coins, 5150);
 });
+
+test('فريقين ولا واحد ضد واحد: الولد والبنت في واحد ضد واحد بس', () => {
+  let s = T.create();
+  assert.deepEqual(s.teams.map(t => t.form), ['group', 'group']);
+  assert.equal(T.reduce(s, { type: 'configure', forms: ['m', 'f'] }).ok, false, 'ما ينفع في الفرق');
+  s = step(s, { type: 'configure', mode: 'solo' });
+  assert.deepEqual(s.teams.map(t => t.form), ['m', 'm']);
+  s = step(s, { type: 'configure', forms: ['m', 'f'] });
+  assert.equal(T.publicView(s).teams[1].form, 'f');
+  assert.equal(T.reduce(s, { type: 'configure', forms: ['x', 'f'] }).ok, false);
+  s = step(s, { type: 'configure', mode: 'teams' });
+  assert.deepEqual(s.teams.map(t => t.form), ['group', 'group']);
+});

@@ -12,6 +12,8 @@ const ICON = {
 };
 const LIFE_NAME = { call: 'اتصال', search: 'بحث', opts: 'خيارات' };
 const fmt = n => Number(n).toLocaleString('en');
+// الكلام يتغيّر حسب اللاعب: مجموعة، ولد، بنت (trial-words.js)
+const F = i => S.teams[i].form || 'group', W = Words.line, G = (i, a, b, c) => Words.g(F(i), a, b, c);
 
 let S = null, P = {}, ROOM = null, net = null, setup = { step: 'home', cats: [] };
 let T = null, A = null, lastPhase = null, lastKey = '';
@@ -79,7 +81,7 @@ async function onMsg(m) {
 const logo = `<span class="logo">${AjalIcons.WORD}</span>`;
 function teamCard(i, dim) {
   const t = S.teams[i];
-  return `<div class="team t${i} ${dim ? 'dim' : ''}">${S.phase === 'board' && S.turn === i ? '<span class="turnmark">دوركم تختارون</span>' : ''}<span class="nm">${esc(t.name)}${S.devices === 3 && seatOf(i) ? ' 📱' : ''}</span><span class="money" id="m${i}">${fmt(t.coins)}</span>
+  return `<div class="team t${i} ${dim ? 'dim' : ''}">${S.phase === 'board' && S.turn === i ? `<span class="turnmark">${G(i, 'دوركم', 'دورَك', 'دورِك')}</span>` : ''}<span class="nm">${esc(t.name)}${S.devices === 3 && seatOf(i) ? ' 📱' : ''}</span><span class="money" id="m${i}">${fmt(t.coins)}</span>
     <span class="kit">${['call', 'search', 'opts'].map(k => `<span class="life ${t.life[k] ? '' : 'used'}" title="${LIFE_NAME[k]}">${ICON[k]}</span>`).join('')}<span class="steals">${'<i></i>'.repeat(t.steals)}</span></span></div>`;
 }
 function topBar(mid, active) {
@@ -116,13 +118,13 @@ function setupScreen() {
     app.innerHTML = `<div class="hero">
       <div>
         <div class="lockup">${AjalIcons.WORD}</div>
-        <p class="tagline">لعبة الجمعات اللي تزايدون فيها على الأسئلة</p>
+        <p class="tagline">لعبة الجمعات اللي تسومون فيها على الأسئلة</p>
         <div class="how">
           <div><b>١</b>تختارون بطاقة: فئة وصعوبة</div>
-          <div><b>٢</b>تزايدون، والأعلى يجاوب بصوت عالي</div>
+          <div><b>٢</b>تسومون، والأعلى يجاوب بصوت عالي</div>
           <div><b>٣</b>صح تاخذون من خصمكم، وغلط تعطونهم</div>
         </div>
-        <div class="ctas"><button class="hb go big" id="go">ابدأ لعبة</button><span class="mute">فريقين · 15 سؤال · تقريباً 30 دقيقة</span></div>
+        <div class="ctas"><button class="hb go big" id="go">ابدأ لعبة</button><span class="mute">فريقين أو واحد ضد واحد · 15 سؤال · تقريباً 30 دقيقة</span></div>
       </div>
       <div class="fan" aria-hidden="true">${demo.map(([c, v, col]) => `<span class="pcard" style="--cc:${col}"><span class="in"><span class="face"><span class="idx tl">${fmt(v)}</span>${AjalIcons.catIcon(c)}<span class="idx br">${fmt(v)}</span></span></span></span>`).join('')}<span class="chiptag">${AjalIcons.ICON.gavel} على كم؟</span></div>
     </div>
@@ -147,17 +149,24 @@ function setupScreen() {
   if (setup.step === 'mode') {
     app.innerHTML = `<div class="top"><div></div><div class="mid">${logo}<span class="pill">طريقة اللعب</span></div><div></div></div>
       <div class="stage">
-        <div class="names"><input class="t0" id="n0" maxlength="14" value="${esc(S.teams[0].name)}" aria-label="اسم الفريق الأول"><input class="t1" id="n1" maxlength="14" value="${esc(S.teams[1].name)}" aria-label="اسم الفريق الثاني"></div>
+        <p class="say">فريقين ولا واحد ضد واحد؟</p>
+        <div class="choices" id="md">
+          <button class="choice ${S.mode !== 'solo' ? 'on' : ''}" data-md="teams"><b>👥 فريقين</b>كل فريق يتشاور ويسوم</button>
+          <button class="choice ${S.mode === 'solo' ? 'on' : ''}" data-md="solo"><b>🧍 واحد ضد واحد</b>كل لاعب لحاله</button></div>
+        <div class="names">${[0, 1].map(i => `<div class="nameb"><input class="t${i}" id="n${i}" maxlength="14" value="${esc(S.teams[i].name)}" aria-label="${S.mode === 'solo' ? 'اسم اللاعب' : 'اسم الفريق'} ${i ? 'الثاني' : 'الأول'}">${S.mode === 'solo' ? `<span class="sex" data-i="${i}"><button class="${F(i) === 'm' ? 'on' : ''}" data-f="m">ولد</button><button class="${F(i) === 'f' ? 'on' : ''}" data-f="f">بنت</button></span>` : ''}</div>`).join('')}</div>
         <div class="choices" id="dv">
           <button class="choice ${S.devices === 1 ? 'on' : ''}" data-d="1"><b>📺 جهاز واحد</b>كل شي من هالشاشة</button>
-          <button class="choice ${S.devices === 3 ? 'on' : ''}" data-d="3"><b>📺 + 📱📱</b>الشاشة، وجهاز لكل فريق يزايد منه</button></div>
+          <button class="choice ${S.devices === 3 ? 'on' : ''}" data-d="3"><b>📺 + 📱📱</b>الشاشة، وجهاز لكل طرف يسوم منه</button></div>
         <div class="choices" id="bm">
-          <button class="choice ${S.bidMode === 'open' ? 'on' : ''}" data-m="open"><b>🔊 مزايدة علنية</b>تزايدون قدام بعض</button>
-          <button class="choice ${S.bidMode === 'secret' ? 'on' : ''}" data-m="secret"><b>🤫 مزايدة سرية</b>كل فريق يكتب رقمه بالسر</button></div>
+          <button class="choice ${S.bidMode === 'open' ? 'on' : ''}" data-m="open"><b>🔊 سوم علني</b>تسومون قدام بعض</button>
+          <button class="choice ${S.bidMode === 'secret' ? 'on' : ''}" data-m="secret"><b>🤫 سوم بالسر</b>كل طرف يكتب سومته بالسر</button></div>
         <p class="err" id="er"></p>
         <div class="host"><button class="hb w" id="bk">رجوع</button><button class="hb go" id="go">${S.devices === 3 ? 'التالي: دخول الفرق' : 'ابدأ اللعب'}</button></div></div>`;
     const names = () => dispatch0({ type: 'configure', names: [$('n0').value, $('n1').value] });
     $('n0').onchange = $('n1').onchange = names;
+    $('md').onclick = e => { const b = e.target.closest('[data-md]'); if (!b) return; const solo = b.dataset.md === 'solo';
+      if (solo !== (S.mode === 'solo')) dispatch0({ type: 'configure', mode: b.dataset.md, names: solo ? ['لاعب ١', 'لاعب ٢'] : ['الصقور', 'النمور'] }); setupScreen(); };
+    app.querySelectorAll('.sex').forEach(el => el.onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; names(); const f = [F(0), F(1)]; f[+el.dataset.i] = b.dataset.f; dispatch0({ type: 'configure', forms: f }); setupScreen(); });
     $('dv').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { names(); dispatch0({ type: 'configure', devices: +b.dataset.d }); setupScreen(); } };
     $('bm').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { names(); dispatch0({ type: 'configure', bidMode: b.dataset.m }); setupScreen(); } };
     $('bk').onclick = () => { setup.step = 'cats'; save(); setupScreen(); };
@@ -199,12 +208,12 @@ function pcardHTML(c, i, l, can) {
     const back = `<span class="backf"><b>${r ? (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)) : '—'}</b><span>${r ? esc(S.teams[r.team].name) + (r.steal ? ' · سرقة' : '') : 'انلعبت'}</span></span>`;
     return `<button class="pcard tile ${fresh ? 'flipnow' : 'done'} ${!r || d === 0 ? 'none' : ''}" style="--cc:${CC[i]};--tc:${r && r.team ? 'var(--red)' : 'var(--blue)'}" disabled aria-label="ملعوبة"><span class="in">${front}${back}</span></button>`;
   }
-  return `<button class="pcard tile ${can ? '' : 'locked'}" style="--cc:${CC[i]};--i:${i + (l - 1) * 5}" data-c="${i}" data-l="${l}" ${can ? '' : 'disabled'} aria-label="${esc(c.cat)}، ${LVL[l - 1]}، أقل مزايدة ${S.config.min[l - 1]}"><span class="in">${front}</span></button>`;
+  return `<button class="pcard tile ${can ? '' : 'locked'}" style="--cc:${CC[i]};--i:${i + (l - 1) * 5}" data-c="${i}" data-l="${l}" ${can ? '' : 'disabled'} aria-label="${esc(c.cat)}، ${LVL[l - 1]}، أقل سومة ${S.config.min[l - 1]}"><span class="in">${front}</span></button>`;
 }
 function board() {
   const can = hostPlays(S.turn);
   app.innerHTML = `${topBar(`سؤال ${S.asked + 1} من 15`, S.turn)}<div class="stage boardst">
-    <p class="say">${esc(S.teams[S.turn].name)}، اختاروا بطاقة ${can ? '' : 'من جهازكم 📱'}</p>
+    <p class="say">${esc(S.teams[S.turn].name)}، ${W(26, F(S.turn))} ${can ? '' : G(S.turn, 'من جهازكم 📱', 'من جهازك 📱', 'من جهازك 📱')}</p>
     <div class="board" id="bd">
       ${S.board.map((c, i) => `<div class="colh" style="--cc:${CC[i]}">${AjalIcons.catIcon(c.cat, 'ch')}${esc(c.cat)}</div>`).join('')}
       ${[1, 2, 3].map(l => S.board.map((c, i) => pcardHTML(c, i, l, can)).join('')).join('')}
@@ -218,12 +227,12 @@ const chip = () => `<span class="chip">${esc(S.cur.cat)} <small>· ${LVL[S.cur.l
 /* ---------- المزايدة العلنية ---------- */
 function openBid(fresh) {
   if (!fresh) return updateOpen();
-  app.innerHTML = `${topBar('مزايدة علنية')}<div class="stage">
+  app.innerHTML = `${topBar('سوم علني')}<div class="stage">
     ${chip()}
     <div class="bids">${[0, 1].map(t => `<div class="bidcol"><div class="bid" id="b${t}" style="--k:${t ? 'var(--red)' : 'var(--blue)'}"><b>—</b><span>${esc(S.teams[t].name)}</span></div>
-      ${hostPlays(t) ? `<div class="steps" data-t="${t}">${INCS.map(i => `<button class="hb sm y" data-i="${i}">+${i}</button>`).join('')}<button class="hb sm w" data-pass="1">أكتفي</button></div>` : '<span class="hostlbl">📱 من جهازهم</span>'}</div>`).join('')}</div>
-    <div class="timer">${ring('cd', secsLeft(), S.top ? S.config.openS : S.config.openFirstS)}<span class="call" id="call">على كم؟</span><span class="gavel" id="gv">🔨</span></div>
-    <p class="mute" id="hint">${S.top ? '' : 'لو ما أحد زايد، ' + esc(S.teams[S.turn].name) + ' ياخذونه بأقل مبلغ'}</p></div>`;
+      ${hostPlays(t) ? `<div class="steps" data-t="${t}">${INCS.map(i => `<button class="hb sm y" data-i="${i}">+${i}</button>`).join('')}<button class="hb sm w" data-pass="1">انسحاب</button></div>` : '<span class="hostlbl">📱 من جهازهم</span>'}</div>`).join('')}</div>
+    <div class="timer">${ring('cd', secsLeft(), S.top ? S.config.openS : S.config.openFirstS)}<span class="call" id="call">${W(3)}</span><span class="gavel" id="gv">🔨</span></div>
+    <p class="mute" id="hint">${S.top ? '' : 'لو ما أحد سام، ' + esc(S.teams[S.turn].name) + G(S.turn, ' ياخذونه', ' ياخذه', ' تاخذه') + ' بأقل سومة'}</p></div>`;
   app.querySelectorAll('.steps').forEach(el => el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const t = +el.dataset.t;
     const r = b.dataset.pass ? dispatch({ type: 'pass', team: t }) : dispatch({ type: 'raise', team: t, inc: +b.dataset.i });
@@ -234,7 +243,7 @@ function openBid(fresh) {
   T = setInterval(() => {
     if (S.phase !== 'bid') return;
     const s = secsLeft(); setRing('cd', s, S.top ? S.config.openS : S.config.openFirstS);
-    const c = !S.top ? 'على كم؟' : s === 3 ? 'بيع… <em>مرة!</em>' : s === 2 ? 'بيع… <em>مرتين!</em>' : s === 1 ? 'بيع… <em>مرتين ونص!</em>' : 'زيادة!';
+    const c = !S.top ? W(3) : s === 2 ? W(5) : s === 1 ? `<em>${W(6)}</em>` : esc(Words.raise(S.top.amount));
     if (c !== lastCall && $('call')) { lastCall = c; $('call').innerHTML = c; if (s <= 3 && S.top) beep(330, .12); }
     if (Trial.leftMs(S, Date.now()) <= 0) { sold(); }
   }, 200);
@@ -245,18 +254,18 @@ function updateOpen() {
     el.querySelector('b').textContent = S.bids[t] ? fmt(S.bids[t]) : '—';
     el.classList.toggle('lead', !!S.top && S.top.team === t);
     el.classList.toggle('out', S.passed[t]);
-    el.querySelector('span').textContent = S.teams[t].name + (S.passed[t] ? ' · اكتفوا' : '');
+    el.querySelector('span').textContent = S.teams[t].name + (S.passed[t] ? ' · ' + W(25, F(t)) : '');
     const steps = app.querySelector(`.steps[data-t="${t}"]`);
     const cap = Trial.capFor(S, t), cur = S.top ? S.top.amount : 0;
     if (steps) steps.querySelectorAll('button').forEach(b => b.disabled = S.passed[t] || (!b.dataset.pass && ((S.top && S.top.team === t) || Math.max(cur + +b.dataset.i, S.config.min[S.cur.lvl - 1]) > cap)));
   });
-  if ($('hint') && S.top) $('hint').textContent = 'كل زيادة ترجّع العداد ' + S.config.openS + ' ثواني';
+  if ($('hint') && S.top) $('hint').textContent = W(4) + ' كل سومة ترجّع العداد ' + S.config.openS + ' ثواني';
 }
 function bump(t) { const b = $('b' + t) && $('b' + t).querySelector('b'); if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } FX.bid(S.top ? S.top.amount : 0); }
 function sold() {
   clearInterval(T); T = null;
   const top = S.top || { team: S.turn, amount: Math.min(S.config.min[S.cur.lvl - 1], S.teams[S.turn].coins) };
-  if ($('call')) $('call').innerHTML = `<em>بيع!</em> لـ${esc(S.teams[top.team].name)} بـ ${fmt(top.amount)}`;
+  if ($('call')) $('call').innerHTML = `<em>${W(7)}</em> ${esc(S.teams[top.team].name)} بـ ${fmt(top.amount)} · ${W(24, F(top.team))}`;
   if ($('gv')) $('gv').classList.add('hit');
   tv.classList.add('shake'); setTimeout(() => tv.classList.remove('shake'), 400);
   FX.gavel();
@@ -269,32 +278,34 @@ function secretBid(fresh) {
   if (fresh) secretFor = null;
   const box = t => {
     const done = S.bids[t] !== null;
-    return `<div class="bidcol"><div class="bid back" style="--k:${t ? 'var(--red)' : 'var(--blue)'}">${AjalIcons.MARK}<b>${done ? '✓ جاهزين' : '…'}</b><span>${esc(S.teams[t].name)}${done ? '' : ' يفكرون'}</span></div>
-      ${done ? '' : hostPlays(t) ? `<button class="hb sm y" data-t="${t}">اكتبوا رقمكم</button>` : '<span class="hostlbl">📱 من جهازهم</span>'}</div>`;
+    return `<div class="bidcol"><div class="bid back" style="--k:${t ? 'var(--red)' : 'var(--blue)'}">${AjalIcons.MARK}<b>${done ? '✓ ' + G(t, 'جاهزين', 'جاهز', 'جاهزة') : '…'}</b><span>${esc(S.teams[t].name)}${done ? '' : G(t, ' يفكرون', ' يفكر', ' تفكر')}</span></div>
+      ${done ? '' : hostPlays(t) ? `<button class="hb sm y" data-t="${t}">${G(t, 'اكتبوا سومتكم', 'اكتب سومتك', 'اكتبي سومتك')}</button>` : '<span class="hostlbl">📱 من جهازهم</span>'}</div>`;
   };
   if (secretFor !== null && S.bids[secretFor] === null) {
     const t = secretFor, o = 1 - t, max = Trial.capFor(S, t), min = Math.min(S.config.min[S.cur.lvl - 1], max);
     secretAmt = Math.max(min, Math.min(max, secretAmt || min));
-    app.innerHTML = `${topBar('مزايدة سرية', t)}<div class="stage">${chip()}
-      <p class="say">${esc(S.teams[t].name)} يكتبون رقمهم · ${esc(S.teams[o].name)} لا يطالعون 🙈</p>
+    app.innerHTML = `${topBar('سوم بالسر', t)}<div class="stage">${chip()}
+      <p class="say">${W(8)} ${esc(S.teams[t].name)} ${G(t, 'يكتبون', 'يكتب', 'تكتب')} · ${esc(S.teams[o].name)} ${G(o, 'لا يطالعون', 'لا يطالع', 'لا تطالع')} 🙈</p>
       <div class="panel"><div class="secretin"><span class="amt" id="amt">${fmt(secretAmt)}</span>
         <div class="steps" id="st">${[-500, -100, 100, 500].map(d => `<button class="hb sm ${d < 0 ? 'w' : 'y'}" data-d="${d}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`).join('')}<button class="hb sm w" data-all="1">الحد الأعلى</button></div>
         <span class="mute">من ${fmt(min)} إلى ${fmt(max)}</span></div></div>
-      <div class="host"><button class="hb w" id="bk">رجوع</button><button class="hb go" id="ok">ثبّتوا الرقم</button></div></div>`;
+      <div class="host"><button class="hb w" id="bk">رجوع</button><button class="hb go" id="ok">${G(t, 'ثبّتوا السومة', 'ثبّت السومة', 'ثبّتي السومة')}</button></div></div>`;
     $('st').onclick = e => { const b = e.target.closest('button'); if (!b) return; secretAmt = b.dataset.all ? max : Math.max(min, Math.min(max, secretAmt + +b.dataset.d)); $('amt').textContent = fmt(secretAmt); beep(500, .03); };
     $('bk').onclick = () => { secretFor = null; secretBid(false); };
     $('ok').onclick = () => { const v = secretAmt; secretFor = null; secretAmt = 0; dispatch({ type: 'secret', team: t, amount: v }); };
     return;
   }
-  app.innerHTML = `${topBar('مزايدة سرية')}<div class="stage">${chip()}
+  app.innerHTML = `${topBar('سوم بالسر')}<div class="stage">${chip()}
+    <p class="say">${W(8)}</p>
     <div class="bids" id="sb">${box(0)}${box(1)}</div>
-    <p class="mute">أول ما يجهز الفريقين، البطاقات تنقلب</p></div>`;
+    <p class="mute">أول ما يجهز الطرفين، البطاقات تنقلب</p></div>`;
   $('sb').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { secretFor = +b.dataset.t; secretAmt = 0; secretBid(false); } };
 }
 function revealBids(fresh) {
-  app.innerHTML = `${topBar('مزايدة سرية')}<div class="stage">${chip()}
+  app.innerHTML = `${topBar('سوم بالسر')}<div class="stage">${chip()}
+    <p class="say">${W(9)}</p>
     <div class="bids">${[0, 1].map(t => `<div class="bidcol"><div class="bid flipin ${S.top.team === t ? 'lead' : ''}" style="--k:${t ? 'var(--red)' : 'var(--blue)'}"><b>${fmt(S.bids[t])}</b><span>${esc(S.teams[t].name)}</span></div></div>`).join('')}</div>
-    <p class="call">${S.tie ? 'تعادل! والقرعة اختارت ' : ''}<em>${esc(S.teams[S.top.team].name)}</em> ياخذون السؤال</p></div>`;
+    <p class="call">${S.tie ? 'تعادل! والقرعة اختارت ' : ''}<em>${esc(S.teams[S.top.team].name)}</em> · ${W(24, F(S.top.team))}</p></div>`;
   if (fresh) { SFX.reveal(); A = setTimeout(() => { if (S.phase === 'reveal') dispatch({ type: 'toQuestion' }); }, 2600); }
 }
 
@@ -306,19 +317,19 @@ function question(fresh) {
   // مع «خيارات»: الخيارات أزرار، والهوست يضغط اللي قاله الفريق والحكم تلقائي
   const answerArea = opts
     ? `<div class="opts" id="ops">${S.cur.opts.map((o, k) => `<button class="opt" data-k="${k}"><i style="--k:${COL[k]}">${L[k]}</i>${esc(o)}</button>`).join('')}</div>
-       <span class="hostlbl">للهوست: اضغطوا الخيار اللي قالوه</span>`
-    : `<p class="say">${S.revealed ? 'خلص الوقت! وش قالوا؟' : 'قولوا جوابكم بصوت عالي 🗣️'}</p>`;
+       <span class="hostlbl">لراعي الجلسة: اضغط الخيار اللي ${G(t, 'قالوه', 'قاله', 'قالته')}</span>`
+    : `<p class="say">${S.revealed ? W(11) + ' ' + G(t, 'وش قالوا؟', 'وش قال؟', 'وش قالت؟') : W(27, F(t)) + ' ' + G(t, 'قولوه بصوت عالي', 'قله بصوت عالي', 'قوليه بصوت عالي') + ' 🗣️'}</p>`;
   const helps = S.stealing || S.revealed ? '' : `<div class="helps" id="hp">${['call', 'search', 'opts'].map(k => `<button class="help" data-k="${k}" ${tm.life[k] && can ? '' : 'disabled'}>${ICON[k]} ${LIFE_NAME[k]}</button>`).join('')}</div>`;
   // الهوست يشوف الجواب لحاله: يضغط مطولاً، والجواب يطلع صغير بس وهو ضاغط. الغرفة ما تشوفه لين يخلص السؤال
-  const hostRow = opts ? '' : `<div class="host"><button class="hb peek" id="pk" aria-label="اضغط مطولاً عشان تشوف الجواب">👁️ الجواب للهوست <span class="peekans" id="pa" hidden>${esc(S.cur.a)}</span></button>
+  const hostRow = opts ? '' : `<div class="host"><button class="hb peek" id="pk" aria-label="اضغط مطولاً عشان تشوف الجواب">👁️ الجواب لراعي الجلسة <span class="peekans" id="pa" hidden>${esc(S.cur.a)}</span></button>
       <button class="hb ok" id="ok">✔ صح</button><button class="hb no" id="no">✘ غلط</button></div>`;
-  app.innerHTML = `${topBar(S.stealing ? `${esc(tm.name)} يسرقون` : `${esc(tm.name)} يجاوبون`, t)}<div class="stage ${opts ? 'withopts' : ''}">
+  app.innerHTML = `${topBar(S.stealing ? `${esc(tm.name)} ${G(t, 'يسرقون', 'يسرق', 'تسرق')}` : `${esc(tm.name)} ${G(t, 'يجاوبون', 'يجاوب', 'تجاوب')}`, t)}<div class="stage ${opts ? 'withopts' : ''}">
     ${S.stealing ? '<p class="stealbar">سرقة! 🏃‍♂️</p>' : chip()}
     <p class="q">${esc(S.cur.q)}</p>
     ${answerArea}
     ${helps}
     ${hostRow}
-    <div class="timer">${S.revealed ? '' : ring('qt', secsLeft(), total)}<span class="stake">صح: تاخذون <b>${fmt(win)}</b> من ${other}${opts && !S.stealing ? ' (نص المزايدة)' : ''} · غلط: تعطونهم <s>${fmt(lose)}</s></span></div></div>`;
+    <div class="timer">${S.revealed ? '' : ring('qt', secsLeft(), total)}<span class="stake">صح: ${G(t, 'تاخذون', 'تاخذ', 'تاخذين')} <b>${fmt(win)}</b> من ${other}${opts && !S.stealing ? ' (نص السومة)' : ''} · غلط: ${G(t, 'تعطونهم', 'تعطيه', 'تعطينه')} <s>${fmt(lose)}</s></span></div></div>`;
   if ($('hp')) $('hp').onclick = e => { const b = e.target.closest('.help'); if (b && !b.disabled) { SFX.tap(); dispatch({ type: 'life', kind: b.dataset.k }); } };
   if (opts) $('ops').onclick = e => { const b = e.target.closest('.opt'); if (b && !b.disabled) pickOpt(+b.dataset.k); };
   if (!opts) {
@@ -356,11 +367,11 @@ function pickOpt(k) {
 function stealOffer(fresh) {
   const o = 1 - S.answering, can = hostPlays(o);
   app.innerHTML = `${topBar('غلط!', o)}<div class="stage">
-    <p class="res bad">غلط! ${fmt(S.last ? S.last.moved : S.stake)} راحت لـ${esc(S.teams[o].name)}</p>
-    ${S.picked !== null && S.picked !== undefined ? `<p class="mute">قالوا: ${esc(S.cur.opts[S.picked])}</p>` : ''}
-    <p class="stealbar">${esc(S.teams[o].name)}، تبون تسرقون؟</p>
-    <p class="say">سرقة صح: تاخذون ${fmt(S.stake)} من ${esc(S.teams[S.answering].name)} · غلط: تعطونهم ${fmt(Math.floor(S.stake / 2))} · باقي لكم ${S.teams[o].steals} سرقات</p>
-    ${can ? '<div class="host"><button class="hb no" id="y">نسرق!</button><button class="hb w" id="n">لا</button></div>' : '<span class="hostlbl">📱 يقررون من جهازهم</span>'}
+    <p class="res bad">${W(14)} ${fmt(S.last ? S.last.moved : S.stake)} راحت لـ${esc(S.teams[o].name)}</p>
+    ${S.picked !== null && S.picked !== undefined ? `<p class="mute">${G(S.answering, 'قالوا', 'قال', 'قالت')}: ${esc(S.cur.opts[S.picked])}</p>` : ''}
+    <p class="stealbar">${W(16)} ${esc(S.teams[o].name)}، ${G(o, 'تبون تسرقون؟', 'تبي تسرق؟', 'تبين تسرقين؟')}</p>
+    <p class="say">سرقة صح: ${G(o, 'تاخذون', 'تاخذ', 'تاخذين')} ${fmt(S.stake)} من ${esc(S.teams[S.answering].name)} · غلط: ${G(o, 'تعطونهم', 'تعطيه', 'تعطينه')} ${fmt(Math.floor(S.stake / 2))} · ${G(o, 'باقي لكم', 'باقي لك', 'باقي لك')} ${S.teams[o].steals} سرقات</p>
+    ${can ? '<div class="host"><button class="hb no" id="y">نسرق!</button><button class="hb w" id="n">لا</button></div>' : `<span class="hostlbl">📱 ${G(o, 'يقررون من جهازهم', 'يقرر من جهازه', 'تقرر من جهازها')}</span>`}
     <div class="timer">${ring('dc', 10, 10)}</div></div>`;
   if (can) { $('y').onclick = () => dispatch({ type: 'steal', yes: true }); $('n').onclick = () => dispatch({ type: 'steal', yes: false }); }
   if (fresh) { tv.classList.add('shake'); setTimeout(() => tv.classList.remove('shake'), 400); SFX.lose(); }
@@ -377,7 +388,7 @@ function result(fresh) {
   const after = S.teams.map(x => x.coins), before = after.slice(); before[from] += m; before[to] -= m;
   const nm = i => esc(S.teams[i].name), col = i => i ? 'var(--red)' : 'var(--blue)';
   app.innerHTML = `${topBar(L_.steal ? 'سرقة' : 'النتيجة')}<div class="stage">
-    <p class="res ${ok ? '' : 'bad'}">${ok ? (L_.steal ? 'سرقوها!' : 'صح!') : (L_.steal ? 'السرقة طاحت!' : 'غلط!')}</p>
+    <p class="res ${ok ? '' : 'bad'}">${L_.mine ? W(19) + ' ' : ''}${ok ? (L_.steal ? W(17) : W(12)) : (L_.steal ? W(18) : W(14))}</p>
     <div class="flow"><span style="color:${col(from)}">${nm(from)}</span><span class="arrow">◀ ${fmt(m)} ◀</span><span style="color:${col(to)}">${nm(to)}</span></div>
     <div class="flip" id="fl"><div class="in"><div class="f">الجواب…</div><div class="b">${esc(S.cur ? S.cur.a : L_.answer)}</div></div></div>
     <div class="host"><button class="hb go" id="nx">${S.asked + 1 >= 15 || S.teams.some(x => x.coins <= 0) ? 'النتيجة النهائية' : 'السؤال الجاي'}</button></div></div>`;
@@ -397,14 +408,16 @@ function result(fresh) {
 function over(fresh) {
   const w = S.final, st = S.stats, n = t => esc(S.teams[t].name);
   app.innerHTML = `${topBar('خلصت اللعبة')}<div class="stage">
-    <p class="winner">${w === null ? 'تعادل! 🤝' : `🏆 ${n(w)} فازوا!`}</p>
+    <p class="say">${w === null ? '' : W(21)}</p>
+    <p class="winner">${w === null ? W(22) : `🏆 ${n(w)} · ${W(33, F(w))}`}</p>
+    ${S.teams.some(x => x.coins <= 0) ? `<p class="say">${n(S.teams.findIndex(x => x.coins <= 0))} ${W(32, F(S.teams.findIndex(x => x.coins <= 0)))}</p>` : ''}
     <p class="say">${fmt(S.teams[0].coins)} مقابل ${fmt(S.teams[1].coins)}</p>
     <div class="stats">
-      <div class="stat">أجرأ مزايدة<b>${st.boldest ? fmt(st.boldest.amount) : '—'}</b>${st.boldest ? n(st.boldest.team) + ' على ' + esc(st.boldest.cat) : ''}</div>
+      <div class="stat">أجرأ سومة<b>${st.boldest ? fmt(st.boldest.amount) : '—'}</b>${st.boldest ? n(st.boldest.team) + ' على ' + esc(st.boldest.cat) : ''}</div>
       <div class="stat">أكبر سرقة<b>${st.biggestSteal ? fmt(st.biggestSteal.amount) : '—'}</b>${st.biggestSteal ? n(st.biggestSteal.team) : 'ما أحد سرق'}</div>
       <div class="stat">أكبر ربح<b>${st.biggestWin ? fmt(st.biggestWin.amount) : '—'}</b>${st.biggestWin ? n(st.biggestWin.team) : ''}</div>
     </div>
-    <div class="host"><button class="hb go" id="again">لعبة جديدة</button></div></div>`;
+    <div class="host"><button class="hb go" id="again">${W(23)}</button></div></div>`;
   $('again').onclick = () => { setup = { step: 'cats', cats: setup.cats }; dispatch({ type: 'reset' }); render(); };
   if (fresh) { tune([523, 523, 659, 784, 659, 784, 1046], .12); for (let i = 0; i < 40; i++) { const c = document.createElement('i'); c.className = 'coin'; c.style.left = Math.random() * 96 + '%'; c.style.animationDuration = (1.4 + Math.random() * 1.6) + 's'; c.style.animationDelay = Math.random() * 1.2 + 's'; tv.appendChild(c); setTimeout(() => c.remove(), 4500); } }
 }
