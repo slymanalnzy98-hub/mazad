@@ -189,7 +189,7 @@ function setupScreen() {
         </div>
         <div class="ctas"><button class="hb go big" id="go">ابدأ لعبة</button><span class="mute">فريقين أو واحد ضد واحد · 15 سؤال · تقريباً 30 دقيقة</span></div>
       </div>
-      <div class="fan" aria-hidden="true">${demo.map(([c, v, col]) => `<span class="pcard" style="--cc:${col}"><span class="in"><span class="face"><span class="idx tl">${fmt(v)}</span>${AjalArt.art(c)}<span class="idx br">${fmt(v)}</span></span></span></span>`).join('')}<span class="chiptag">${AjalIcons.ICON.gavel} على كم؟</span></div>
+      <div class="fan" aria-hidden="true">${demo.map(([c, v, col]) => `<span class="pcard" style="--cc:${col}"><span class="in"><span class="face"><span class="idx tl">${fmt(v)}</span>${AjalArt.art(c)}<span class="idx br">${fmt(v)}</span></span></span></span>`).join('')}<span class="chiptag">${AjalIcons.ICON.gavel} ${W(3)}</span></div>
     </div>
     <div class="sitefoot"><span>أجل كم؟ © 2026</span><span class="badge">نسخة تجريبية</span></div>`;
     $('go').onclick = () => { SFX.tap(); setup.step = 'cats'; save(); setupScreen(); };
